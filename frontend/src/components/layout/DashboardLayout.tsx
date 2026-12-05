@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../ui/Badge';
 import { BrandLogo } from './BrandLogo';
@@ -41,6 +41,9 @@ const NAV_ITEMS: Array<{
   { key: 'opportunities', label: 'Opportunities', icon: Briefcase },
 ];
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function DashboardLayout({
   activeSection,
   onSelectSection,
@@ -51,21 +54,80 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const handleSelect = (key: DashboardSectionKey) => {
-    onSelectSection(key);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const shouldRestoreFocusRef = useRef(false);
+
+  const closeSidebar = (restoreFocus = true) => {
+    shouldRestoreFocusRef.current = restoreFocus;
     setSidebarOpen(false);
   };
+
+  const handleSelect = (key: DashboardSectionKey) => {
+    onSelectSection(key);
+    if (sidebarOpen) {
+      closeSidebar(true);
+    }
+  };
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      closeButtonRef.current?.focus();
+    } else if (shouldRestoreFocusRef.current) {
+      shouldRestoreFocusRef.current = false;
+      openButtonRef.current?.focus();
+    }
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSidebar(true);
+        return;
+      }
+
+      if (event.key === 'Tab' && sidebarRef.current) {
+        const focusable = Array.from(
+          sidebarRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
 
   return (
     <div className="cr-dash-shell">
       <div
         className={`cr-dash-backdrop ${sidebarOpen ? 'cr-dash-backdrop--open' : ''}`.trim()}
-        onClick={() => setSidebarOpen(false)}
+        onClick={() => closeSidebar(true)}
         aria-hidden="true"
       />
 
       <aside
+        id="dashboard-sidebar"
+        ref={sidebarRef}
         className={`cr-dash-sidebar ${sidebarOpen ? 'cr-dash-sidebar--open' : ''}`.trim()}
+        role={sidebarOpen ? 'dialog' : undefined}
+        aria-modal={sidebarOpen ? true : undefined}
         aria-label="Dashboard navigation"
       >
         <div
@@ -78,16 +140,17 @@ export function DashboardLayout({
         >
           <BrandLogo />
           <button
+            ref={closeButtonRef}
             type="button"
             className="cr-dash-mobile-btn"
-            aria-label="Close sidebar"
-            onClick={() => setSidebarOpen(false)}
+            aria-label="Close dashboard navigation"
+            onClick={() => closeSidebar(true)}
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="cr-dash-nav">
+        <nav className="cr-dash-nav" aria-label="Workspace sections">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.key;
@@ -143,16 +206,19 @@ export function DashboardLayout({
 
       <div className="cr-dash-main">
         <header className="cr-dash-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="cr-dash-topbar__leading">
             <button
+              ref={openButtonRef}
               type="button"
               className="cr-dash-mobile-btn"
               aria-label="Open dashboard menu"
+              aria-expanded={sidebarOpen}
+              aria-controls="dashboard-sidebar"
               onClick={() => setSidebarOpen(true)}
             >
-              <Menu size={18} />
+              <Menu size={18} aria-hidden="true" />
             </button>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: '1rem', fontFamily: 'var(--font-display)' }}>
                 Student Career Workspace
               </div>

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DashboardPage } from '../pages/DashboardPage';
 
 describe('DashboardPage', () => {
-  it('loads sample student dashboard data and allows track switching and milestone toggling', async () => {
+  it('computes track-aware readiness and updates live when switching tracks and toggling milestones', async () => {
     const user = userEvent.setup();
 
     render(
@@ -23,6 +23,10 @@ describe('DashboardPage', () => {
       screen.getByRole('heading', { name: /frontend software engineer intern/i }),
     ).toBeInTheDocument();
 
+    // Frontend Engineering default: skills 87%, roadmap 25% => 68%
+    expect(screen.getByText('68%')).toBeInTheDocument();
+    expect(screen.getByText(/70% skills \(87%\) \+ 30% roadmap \(25%\)/i)).toBeInTheDocument();
+
     const trackSelect = screen.getByLabelText(/target track/i);
     await user.selectOptions(trackSelect, 'product-data');
 
@@ -30,12 +34,20 @@ describe('DashboardPage', () => {
       screen.getByRole('heading', { name: /product analytics intern/i }),
     ).toBeInTheDocument();
 
+    // Product & Data Analytics: skills 88%, roadmap 50% => 77%
+    expect(screen.getByText('77%')).toBeInTheDocument();
+    expect(screen.getByText(/70% skills \(88%\) \+ 30% roadmap \(50%\)/i)).toBeInTheDocument();
+
     const milestoneButton = screen.getByRole('button', {
       name: /build a cohort retention case study/i,
     });
     expect(milestoneButton).toHaveAttribute('aria-pressed', 'false');
     await user.click(milestoneButton);
     expect(milestoneButton).toHaveAttribute('aria-pressed', 'true');
+
+    // Completing milestone raises roadmap from 50% to 100% => readiness 92%
+    expect(screen.getByText('92%')).toBeInTheDocument();
+    expect(screen.getByText(/70% skills \(88%\) \+ 30% roadmap \(100%\)/i)).toBeInTheDocument();
   });
 
   it('filters skill gaps and switches dashboard sections via sidebar navigation', async () => {

@@ -13,10 +13,12 @@ import { Link } from 'react-router-dom';
 import { Footer } from '../components/layout/Footer';
 import { Navbar } from '../components/layout/Navbar';
 import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
+import { ButtonLink } from '../components/ui/Button';
 import { Card, CardBody } from '../components/ui/Card';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { SectionHeader } from '../components/ui/SectionHeader';
+import { SAMPLE_DASHBOARD_DATA } from '../data/sampleDashboardData';
+import { calculateTrackReadiness } from '../utils/readiness';
 
 const FEATURES = [
   {
@@ -71,6 +73,15 @@ const STEPS = [
 ];
 
 export function LandingPage() {
+  const previewTrackId = SAMPLE_DASHBOARD_DATA.profile.targetTrackId;
+  const previewSkills = SAMPLE_DASHBOARD_DATA.skills.filter(
+    (skill) => skill.trackId === previewTrackId,
+  );
+  const previewRoadmap = SAMPLE_DASHBOARD_DATA.roadmap.filter(
+    (milestone) => milestone.trackId === previewTrackId,
+  );
+  const previewReadiness = calculateTrackReadiness(previewSkills, previewRoadmap);
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <Navbar />
@@ -97,17 +108,13 @@ export function LandingPage() {
               </p>
 
               <div className="cr-hero__cta-row">
-                <Link to="/dashboard">
-                  <Button variant="primary" size="lg">
-                    Open Student Dashboard
-                    <ArrowRight size={18} aria-hidden="true" />
-                  </Button>
-                </Link>
-                <a href="#how-it-works">
-                  <Button variant="secondary" size="lg">
-                    See How It Works
-                  </Button>
-                </a>
+                <ButtonLink to="/dashboard" variant="primary" size="lg">
+                  Open Student Dashboard
+                  <ArrowRight size={18} aria-hidden="true" />
+                </ButtonLink>
+                <ButtonLink href="#how-it-works" variant="secondary" size="lg">
+                  See How It Works
+                </ButtonLink>
               </div>
 
               <div className="cr-hero__trust">
@@ -166,7 +173,7 @@ export function LandingPage() {
                     marginBottom: 8,
                   }}
                 >
-                  <span style={{ fontWeight: 600, fontSize: '0.92rem' }}>Overall Readiness</span>
+                  <span style={{ fontWeight: 600, fontSize: '0.92rem' }}>Track Readiness</span>
                   <span
                     style={{
                       fontSize: '1.5rem',
@@ -175,10 +182,14 @@ export function LandingPage() {
                       fontFamily: 'var(--font-display)',
                     }}
                   >
-                    76%
+                    {previewReadiness.score}%
                   </span>
                 </div>
-                <ProgressBar label="Target Benchmark Progress" value={76} tone="primary" />
+                <ProgressBar
+                  label={`Skills ${previewReadiness.skillScore}% (70%) + Roadmap ${previewReadiness.roadmapScore}% (30%)`}
+                  value={previewReadiness.score}
+                  tone="primary"
+                />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -323,12 +334,10 @@ export function LandingPage() {
                   foundation built for future backend AI integration.
                 </p>
               </div>
-              <Link to="/dashboard">
-                <Button variant="secondary" size="lg">
-                  Launch Dashboard Preview
-                  <ArrowRight size={18} aria-hidden="true" />
-                </Button>
-              </Link>
+              <ButtonLink to="/dashboard" variant="secondary" size="lg">
+                Launch Dashboard Preview
+                <ArrowRight size={18} aria-hidden="true" />
+              </ButtonLink>
             </div>
           </div>
         </section>

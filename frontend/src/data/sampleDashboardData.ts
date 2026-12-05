@@ -17,7 +17,7 @@ export const SAMPLE_DASHBOARD_DATA: DashboardDataPayload = {
     academicStanding: 'Junior (3rd Year)',
     major: 'B.S. Computer Science',
     targetTrackId: 'frontend-eng',
-    readinessScore: 76,
+    readinessScore: 68,
     weeklyStudyHoursGoal: 10,
     completedWeeklyHours: 7,
   },

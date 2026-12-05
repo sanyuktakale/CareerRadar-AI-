@@ -15,7 +15,8 @@ CareerRadar-AI-/
 │   │   ├── services/       # Runtime config, HTTP client, and service boundaries
 │   │   ├── styles/         # CSS design tokens and responsive global styles
 │   │   ├── test/           # Vitest + React Testing Library automated tests
-│   │   └── types/          # Shared TypeScript domain contracts
+│   │   ├── types/          # Shared TypeScript domain contracts
+│   │   └── utils/          # Pure calculation helpers (e.g., track readiness)
 │   ├── .env.example        # Environment variable template (no hardcoded backend endpoints)
 │   └── package.json
 ├── LICENSE

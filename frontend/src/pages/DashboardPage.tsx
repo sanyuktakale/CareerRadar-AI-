@@ -14,6 +14,7 @@ import { DataModeBanner } from '../components/ui/DataModeBanner';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { StatCard } from '../components/ui/StatCard';
 import { useDashboardData } from '../hooks/useDashboardData';
+import { calculateTrackReadiness } from '../utils/readiness';
 
 export function DashboardPage() {
   const { data, isLoading, error, refresh } = useDashboardData();
@@ -72,6 +73,8 @@ export function DashboardPage() {
   }
 
   const activeTrackId = selectedTrackId || data.profile.targetTrackId;
+  const activeTrackLabel =
+    data.tracks.find((track) => track.id === activeTrackId)?.label ?? 'Active Track';
   const trackMatches = data.careerMatches.filter((m) => m.trackId === activeTrackId);
   const trackSkills = data.skills.filter((s) => s.trackId === activeTrackId);
   const trackRoadmap = data.roadmap
@@ -85,11 +88,7 @@ export function DashboardPage() {
     }));
   const trackOpportunities = data.opportunities.filter((o) => o.trackId === activeTrackId);
 
-  const completedRoadmapCount = trackRoadmap.filter((item) => item.completed).length;
-  const roadmapPercentage =
-    trackRoadmap.length > 0
-      ? Math.round((completedRoadmapCount / trackRoadmap.length) * 100)
-      : 0;
+  const readiness = calculateTrackReadiness(trackSkills, trackRoadmap);
   const strongSkillsCount = trackSkills.filter((s) => s.status === 'Strong').length;
   const topMatch = trackMatches[0];
 
@@ -126,8 +125,8 @@ export function DashboardPage() {
           <div>
             <h1 style={{ fontSize: '1.5rem' }}>Welcome back, {data.profile.name}</h1>
             <p style={{ color: 'var(--color-text-secondary)', marginTop: 4 }}>
-              Weekly study goal: {data.profile.completedWeeklyHours} of{' '}
-              {data.profile.weeklyStudyHoursGoal} hours completed
+              Sample weekly study log: {data.profile.completedWeeklyHours} of{' '}
+              {data.profile.weeklyStudyHoursGoal} hours
             </p>
           </div>
 
@@ -157,10 +156,10 @@ export function DashboardPage() {
       {/* KPI Cards */}
       <section aria-label="Key readiness metrics" className="cr-grid-4">
         <StatCard
-          label="Readiness Score"
-          value={`${data.profile.readinessScore}%`}
-          hint="Combined skills & portfolio readiness"
-          badgeText="Active Track"
+          label="Track Readiness"
+          value={`${readiness.score}%`}
+          hint={`70% skills (${readiness.skillScore}%) + 30% roadmap (${readiness.roadmapScore}%)`}
+          badgeText={activeTrackLabel}
           badgeTone="brand"
           icon={<Target size={20} aria-hidden="true" />}
         />
@@ -176,14 +175,14 @@ export function DashboardPage() {
           label="Strong Skills"
           value={`${strongSkillsCount}/${trackSkills.length}`}
           hint="Skills meeting target benchmark"
-          badgeText="Verified"
+          badgeText="Benchmark"
           badgeTone="info"
           icon={<Award size={20} aria-hidden="true" />}
         />
         <StatCard
           label="Roadmap Progress"
-          value={`${roadmapPercentage}%`}
-          hint={`${completedRoadmapCount} of ${trackRoadmap.length} milestones complete`}
+          value={`${readiness.roadmapScore}%`}
+          hint={`${readiness.completedMilestones} of ${readiness.totalMilestones} milestones complete`}
           badgeText="Checklist"
           badgeTone="warning"
           icon={<CheckCircle2 size={20} aria-hidden="true" />}
@@ -195,7 +194,7 @@ export function DashboardPage() {
         <Card>
           <CardBody>
             <ProgressBar
-              label="Weekly Focused Prep Goal"
+              label="Sample Weekly Study Goal"
               value={data.profile.completedWeeklyHours}
               max={data.profile.weeklyStudyHoursGoal}
               valueLabel={`${data.profile.completedWeeklyHours}/${data.profile.weeklyStudyHoursGoal} hrs`}
