@@ -43,7 +43,8 @@ a {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -820,4 +821,224 @@ select {
   font-size: 0.9rem;
   font-weight: 500;
   cursor: pointer;
+}
+
+/* Student Profile Layout & Form Controls */
+.cr-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.cr-profile-sidebar {
+  position: sticky;
+  top: calc(var(--navbar-height) + 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (max-width: 1080px) {
+  .cr-profile-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cr-profile-sidebar {
+    position: static;
+  }
+}
+
+.cr-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cr-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+@media (max-width: 720px) {
+  .cr-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cr-field--full {
+  grid-column: 1 / -1;
+}
+
+.cr-field__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cr-field__required {
+  color: var(--color-danger);
+  margin-left: 2px;
+}
+
+.cr-field__hint {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.cr-field__error {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--color-danger);
+}
+
+.cr-input,
+.cr-textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 13px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.9375rem;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.cr-textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.cr-input:hover,
+.cr-textarea:hover {
+  border-color: var(--color-text-muted);
+}
+
+.cr-input--error,
+.cr-textarea--error,
+.cr-select--error {
+  border-color: var(--color-danger);
+  background-color: #fffafa;
+}
+
+.cr-input-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+@media (max-width: 520px) {
+  .cr-input-row {
+    flex-direction: column;
+  }
+}
+
+.cr-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.cr-chip:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.cr-chip--selected {
+  background-color: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.cr-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.cr-tag__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-primary);
+  cursor: pointer;
+  padding: 0;
+}
+
+.cr-tag__remove:hover {
+  background-color: var(--color-primary-border);
+}
+
+.cr-alert {
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid transparent;
+}
+
+.cr-alert--error {
+  background-color: var(--color-danger-soft);
+  border-color: var(--color-danger-border);
+  color: #991b1b;
+}
+
+.cr-alert--success {
+  background-color: var(--color-success-soft);
+  border-color: var(--color-success-border);
+  color: #065f46;
+}
+
+.cr-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 24px;
+}
+
+@media (max-width: 640px) {
+  .cr-form-actions {
+    padding: 16px;
+  }
 }

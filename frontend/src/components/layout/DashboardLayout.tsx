@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Menu,
   SlidersHorizontal,
+  User,
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -18,7 +19,8 @@ export type DashboardSectionKey =
   | 'matches'
   | 'skills'
   | 'roadmap'
-  | 'opportunities';
+  | 'opportunities'
+  | 'profile';
 
 interface DashboardLayoutProps {
   activeSection: DashboardSectionKey;
@@ -39,6 +41,7 @@ const NAV_ITEMS: Array<{
   { key: 'skills', label: 'Skill Gaps', icon: SlidersHorizontal },
   { key: 'roadmap', label: 'Learning Roadmap', icon: CheckSquare },
   { key: 'opportunities', label: 'Opportunities', icon: Briefcase },
+  { key: 'profile', label: 'Student Profile', icon: User },
 ];
 
 const FOCUSABLE_SELECTOR =
