@@ -228,5 +228,11 @@ frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
 frontend/.vite/
+
+# Backend (FastAPI / SQLite)
+backend/.env
+backend/*.db
+backend/*.sqlite3
+backend/*.sqlite3-journal
 .DS_Store
 

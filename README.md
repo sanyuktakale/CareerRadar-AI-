@@ -6,6 +6,17 @@ CareerRadar AI is a student-focused career intelligence platform that helps lear
 
 ```text
 CareerRadar-AI-/
+├── backend/                # Python + FastAPI + SQLAlchemy backend API
+│   ├── app/
+│   │   ├── api/            # Versioned /api/v1 routers (health, tracks, dashboard)
+│   │   ├── core/           # Pydantic settings and structured error handlers
+│   │   ├── db/             # SQLAlchemy models, session management, and seed data
+│   │   ├── schemas/        # CamelCase Pydantic v2 contracts matching frontend types
+│   │   └── services/       # Database-backed dashboard & readiness services
+│   ├── tests/              # Pytest API, config, DB, and CORS tests
+│   ├── .env.example        # Backend environment template (SQLite default / PostgreSQL-ready)
+│   ├── README.md           # Backend setup, endpoints, and DB documentation
+│   └── requirements.txt
 ├── frontend/               # React + Vite + TypeScript web application
 │   ├── src/
 │   │   ├── components/     # Reusable UI, layout, and dashboard components
@@ -43,8 +54,29 @@ Other helpful scripts inside `frontend/`:
 ## Sample Data vs. Future Backend Integration
 
 Right now, the frontend runs in **Sample Data Mode** using realistic local fixtures in `frontend/src/data/sampleDashboardData.ts`.
-When backend endpoints are ready:
+When connecting to the FastAPI backend (`backend/`):
 
-1. Copy `frontend/.env.example` to `frontend/.env.local`.
-2. Set `VITE_API_BASE_URL` and `VITE_USE_SAMPLE_DATA=false`.
-3. Plug the backend endpoints into `frontend/src/services/dashboardService.ts` using `apiRequest` from `frontend/src/services/apiClient.ts`.
+1. Start the backend server from `backend/` (`uvicorn app.main:app --reload --port 8000` — see `backend/README.md`).
+2. Copy `frontend/.env.example` to `frontend/.env.local`.
+3. Set `VITE_API_BASE_URL=http://127.0.0.1:8000` and `VITE_USE_SAMPLE_DATA=false`.
+4. Plug `apiRequest<DashboardDataPayload>('/api/v1/dashboard', { signal })` from `frontend/src/services/apiClient.ts` into `frontend/src/services/dashboardService.ts`.
+
+## Backend Setup & Commands
+
+From the repository root:
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload --port 8000
+```
+
+Run backend tests:
+
+```bash
+cd backend
+.venv/bin/pytest -v
+```
