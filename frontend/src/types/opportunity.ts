@@ -13,6 +13,22 @@ export type OpportunityVerificationStatus =
   | 'Official Source'
   | 'Pending Verification';
 
+export type OpportunityCompensationType = 'paid' | 'unpaid';
+
+export type OpportunityCompensationFilter =
+  | 'all'
+  | 'paid'
+  | 'unpaid'
+  | 'not-disclosed';
+
+export type OpportunitySortBy =
+  | 'relevance'
+  | 'readinessFit'
+  | 'deadline'
+  | 'recent';
+
+export type OpportunitySortOrder = 'asc' | 'desc';
+
 export interface OpportunityDetailItem {
   id: string;
   trackId: string;
@@ -21,10 +37,10 @@ export interface OpportunityDetailItem {
   location: string;
   workMode: OpportunityWorkMode;
   opportunityType: OpportunityJobType;
-  compensation?: string;
+  compensation?: string | null;
   duration: string;
   eligibility: string;
-  applicationDeadline?: string;
+  applicationDeadline?: string | null;
   sourceName: string;
   verificationStatus: OpportunityVerificationStatus;
   applicationUrl: string;
@@ -32,6 +48,10 @@ export interface OpportunityDetailItem {
   summary: string;
   responsibilities: string[];
   requiredSkills: string[];
+  domain?: string;
+  isPaid?: boolean | null;
+  isSample?: boolean;
+  lastCheckedAt?: string;
 }
 
 export interface OpportunityPagination {
@@ -44,11 +64,37 @@ export interface OpportunityPagination {
 export interface OpportunityQueryParams {
   q?: string;
   trackId?: string;
+  domain?: string;
+  role?: string;
+  skill?: string;
+  location?: string;
   workMode?: OpportunityWorkMode;
   opportunityType?: OpportunityJobType;
+  compensationType?: OpportunityCompensationType;
+  duration?: string;
+  company?: string;
   verificationStatus?: OpportunityVerificationStatus;
   page?: number;
   pageSize?: number;
+  sortBy?: OpportunitySortBy;
+  sortOrder?: OpportunitySortOrder;
+}
+
+export interface OpportunityFilterState {
+  q: string;
+  trackId: string;
+  domain: string;
+  role: string;
+  skills: string[];
+  location: string;
+  workMode: 'all' | OpportunityWorkMode;
+  opportunityType: 'all' | OpportunityJobType;
+  compensation: OpportunityCompensationFilter;
+  duration: string;
+  company: string;
+  verificationStatus: 'all' | OpportunityVerificationStatus;
+  sortBy: OpportunitySortBy;
+  sortOrder: OpportunitySortOrder;
 }
 
 export interface OpportunityFeedPayload {

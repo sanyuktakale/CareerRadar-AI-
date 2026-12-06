@@ -11,4 +11,5 @@
 | T7 | Connect Live Frontend Dashboard & Profile Adapters to FastAPI | Sanyukta & Rajvardhan | Planned (Next) | Wire `apiRequest` into `dashboardService.ts`, `profileService.ts`, and `DashboardPage.tsx` milestone persistence |
 | T8 | Auth/Registration, Saved Bookmarks & AI Matching | Sanyukta & Rajvardhan | Planned (Phase 2) | Currently out of MVP scope / documented in `docs/FINAL_QA_REPORT.md` |
 | T9 | Opportunity Dashboard UI (`/opportunities`, reusable cards, details modal, filters, pagination, API spec) | Sanyukta | Done (Merged PR #7) | `feature/sanyukta-opportunity-dashboard` |
-| T10 | Opportunity Search Backend API (`GET /api/v1/opportunities`, `GET /api/v1/opportunities/{id}`, filters, sorting, pagination, deduplication, tests, docs) | Rajvardhan | In Progress (Ready for Review) | `feature/rajvardhan-opportunity-search-api` |
+| T10 | Opportunity Search Backend API (`GET /api/v1/opportunities`, `GET /api/v1/opportunities/{id}`, filters, sorting, pagination, deduplication, tests, docs) | Rajvardhan | Done (Merged PR #8) | `feature/rajvardhan-opportunity-search-api` |
+| T11 | Advanced Search Filters Module (10 filter facets, skill tags, Apply/Clear All, removable chips, URL sync, live API query alignment) | Sanyukta | In Progress (Ready for Review) | `feature/sanyukta-search-filters` |

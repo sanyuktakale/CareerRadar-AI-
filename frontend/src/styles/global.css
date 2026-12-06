@@ -1083,11 +1083,106 @@ textarea {
   gap: 14px;
 }
 
+.cr-opp-filters-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .cr-opp-filters {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
+}
+
+.cr-opp-advanced-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cr-opp-sort-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cr-select--compact {
+  min-height: 36px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.cr-opp-advanced-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.cr-opp-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cr-opp-skills-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cr-opp-quick-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cr-opp-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.cr-opp-form-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cr-opp-active-chips {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cr-opp-active-chips__label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.cr-tag--removable {
+  cursor: pointer;
+}
+
+.cr-tag--removable:hover {
+  background-color: var(--color-primary-border);
+}
+
+.cr-tag__remove-icon {
+  flex-shrink: 0;
 }
 
 .cr-opp-filters__search {
@@ -1426,11 +1521,24 @@ textarea {
   .cr-opp-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .cr-opp-advanced-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
   .cr-opp-filters {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cr-opp-advanced-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cr-opp-sort-inline {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .cr-opp-meta-grid {
