@@ -235,4 +235,10 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
       requiredSkills: ['React', 'TypeScript', 'Python', 'FastAPI'],
     },
   ],
+  pagination: {
+    page: 1,
+    pageSize: 9,
+    totalItems: 9,
+    totalPages: 1,
+  },
 };

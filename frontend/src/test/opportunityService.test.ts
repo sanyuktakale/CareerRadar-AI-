@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as configModule from '../services/config';
 import {
+  buildOpportunityQueryString,
   fetchOpportunitiesFeed,
   isSafeApplicationUrl,
+  normalizeOpportunityQueryParams,
 } from '../services/opportunityService';
 import type { OpportunityFeedPayload } from '../types/opportunity';
 
@@ -81,5 +83,91 @@ describe('opportunityService', () => {
     await expect(fetchOpportunitiesFeed()).rejects.toMatchObject({
       code: 'NOT_CONFIGURED',
     });
+  });
+
+  it('normalizes and serializes documented query parameters and pagination bounds', async () => {
+    expect(
+      normalizeOpportunityQueryParams({
+        q: '  react  ',
+        trackId: 'all',
+        workMode: 'Remote',
+        page: 0,
+        pageSize: 100,
+      }),
+    ).toEqual({
+      q: 'react',
+      workMode: 'Remote',
+      page: 1,
+      pageSize: 50,
+    });
+
+    expect(
+      buildOpportunityQueryString({
+        q: 'frontend',
+        trackId: 'frontend-eng',
+        workMode: 'Hybrid',
+        opportunityType: 'Internship',
+        verificationStatus: 'Verified',
+        page: 2,
+        pageSize: 12,
+      }),
+    ).toBe(
+      '?q=frontend&trackId=frontend-eng&workMode=Hybrid&opportunityType=Internship&verificationStatus=Verified&page=2&pageSize=12',
+    );
+
+    const loadLiveOpportunities = vi.fn().mockResolvedValue({
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunities',
+        note: 'Live API',
+        lastUpdated: '2026-12-06',
+      },
+      opportunities: [],
+    });
+
+    const controller = new AbortController();
+    const result = await fetchOpportunitiesFeed({
+      signal: controller.signal,
+      params: { q: '  React  ', page: 2, pageSize: 10 },
+      loadLiveOpportunities,
+    });
+
+    expect(loadLiveOpportunities).toHaveBeenCalledWith(controller.signal, {
+      q: 'React',
+      page: 2,
+      pageSize: 10,
+    });
+    expect(result.pagination).toEqual({
+      page: 1,
+      pageSize: 10,
+      totalItems: 0,
+      totalPages: 1,
+    });
+  });
+
+  it('applies documented filter and pagination params in sample mode and returns pagination metadata', async () => {
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: '',
+      useSampleData: true,
+    });
+
+    const result = await fetchOpportunitiesFeed({
+      params: {
+        trackId: 'frontend-eng',
+        page: 1,
+        pageSize: 2,
+      },
+    });
+
+    expect(result.opportunities.length).toBeLessThanOrEqual(2);
+    expect(
+      result.opportunities.every((item) => item.trackId === 'frontend-eng'),
+    ).toBe(true);
+    expect(result.pagination).toBeDefined();
+    expect(result.pagination?.page).toBe(1);
+    expect(result.pagination?.pageSize).toBe(2);
+    expect(result.pagination?.totalItems).toBeGreaterThanOrEqual(
+      result.opportunities.length,
+    );
   });
 });

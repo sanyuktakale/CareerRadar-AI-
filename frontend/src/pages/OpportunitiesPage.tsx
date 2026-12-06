@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   Briefcase,
   CheckCircle2,
   Compass,
@@ -8,7 +9,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   DashboardLayout,
@@ -67,7 +68,12 @@ export function OpportunitiesPage({
     refresh: refreshOpportunities,
   } = useOpportunities(adapter);
 
-  const { tracks, refresh: refreshTracks } = useCareerTracks(tracksAdapter);
+  const {
+    tracks,
+    isLoading: isTracksLoading,
+    error: tracksError,
+    refresh: refreshTracks,
+  } = useCareerTracks(tracksAdapter);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<string>('all');
@@ -137,17 +143,6 @@ export function OpportunitiesPage({
     selectedVerification,
   ]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredOpportunities.length / safePageSize),
-  );
-  const effectivePage = Math.min(currentPage, totalPages);
-  const startIndex = (effectivePage - 1) * safePageSize;
-  const paginatedOpportunities = filteredOpportunities.slice(
-    startIndex,
-    startIndex + safePageSize,
-  );
-
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedTrack !== 'all' ||
@@ -155,8 +150,34 @@ export function OpportunitiesPage({
     selectedJobType !== 'all' ||
     selectedVerification !== 'all';
 
+  const serverPagination = payload?.pagination;
+  const usesServerPagination = Boolean(
+    serverPagination &&
+      !hasActiveFilters &&
+      serverPagination.totalItems > allOpportunities.length,
+  );
+
+  const totalMatchingCount = usesServerPagination
+    ? serverPagination!.totalItems
+    : filteredOpportunities.length;
+
+  const totalPages = Math.max(
+    1,
+    usesServerPagination
+      ? serverPagination!.totalPages
+      : Math.ceil(filteredOpportunities.length / safePageSize),
+  );
+  const effectivePage = Math.max(1, Math.min(currentPage, totalPages));
+  const startIndex = (effectivePage - 1) * safePageSize;
+  const paginatedOpportunities = usesServerPagination
+    ? filteredOpportunities
+    : filteredOpportunities.slice(startIndex, startIndex + safePageSize);
+
   const summaryStats = useMemo(() => {
-    const totalCount = allOpportunities.length;
+    const totalCount =
+      serverPagination && serverPagination.totalItems >= allOpportunities.length
+        ? serverPagination.totalItems
+        : allOpportunities.length;
     const verifiedCount = allOpportunities.filter(
       (item) =>
         item.verificationStatus === 'Verified' ||
@@ -166,10 +187,10 @@ export function OpportunitiesPage({
       (item) => item.workMode === 'Remote' || item.workMode === 'Hybrid',
     ).length;
     const averageFit =
-      totalCount > 0
+      allOpportunities.length > 0
         ? Math.round(
             allOpportunities.reduce((sum, item) => sum + item.readinessFit, 0) /
-              totalCount,
+              allOpportunities.length,
           )
         : 0;
 
@@ -179,7 +200,7 @@ export function OpportunitiesPage({
       remoteOrHybridCount,
       averageFit,
     };
-  }, [allOpportunities]);
+  }, [allOpportunities, serverPagination]);
 
   const handleSelectSection = (section: DashboardSectionKey) => {
     if (section === 'opportunity-board') {
@@ -212,6 +233,10 @@ export function OpportunitiesPage({
     modalTriggerRef.current = triggerElement;
     setSelectedOpportunity(opportunity);
   };
+
+  const handleCloseDetails = useCallback(() => {
+    setSelectedOpportunity(null);
+  }, []);
 
   if (isOpportunitiesLoading && !payload) {
     return (
@@ -265,11 +290,21 @@ export function OpportunitiesPage({
     );
   }
 
-  const rangeStart = filteredOpportunities.length === 0 ? 0 : startIndex + 1;
-  const rangeEnd = Math.min(
-    startIndex + safePageSize,
-    filteredOpportunities.length,
-  );
+  const displayStartIndex = usesServerPagination
+    ? (serverPagination!.page - 1) * serverPagination!.pageSize
+    : startIndex;
+  const rangeStart = totalMatchingCount === 0 ? 0 : displayStartIndex + 1;
+  const rangeEnd = usesServerPagination
+    ? Math.min(displayStartIndex + allOpportunities.length, totalMatchingCount)
+    : Math.min(startIndex + safePageSize, totalMatchingCount);
+
+  const trackAlignmentHint = tracksError
+    ? 'Career track metadata unavailable'
+    : isTracksLoading && tracks.length === 0
+      ? 'Loading career track alignment...'
+      : tracks.length > 0
+        ? `Across ${tracks.length} loaded career ${tracks.length === 1 ? 'track' : 'tracks'}`
+        : 'No career tracks available';
 
   return (
     <DashboardLayout
@@ -282,7 +317,7 @@ export function OpportunitiesPage({
       <DataModeBanner
         meta={payload.meta}
         onRefresh={() => void handleRefreshAll()}
-        isRefreshing={isOpportunitiesLoading}
+        isRefreshing={isOpportunitiesLoading || isTracksLoading}
       />
 
       <Card>
@@ -305,7 +340,7 @@ export function OpportunitiesPage({
         </CardBody>
       </Card>
 
-      <div className="cr-kpi-grid">
+      <section aria-label="Opportunity feed summary" className="cr-grid-4">
         <StatCard
           label="Open Opportunities"
           value={String(summaryStats.totalCount)}
@@ -333,15 +368,32 @@ export function OpportunitiesPage({
         <StatCard
           label="Avg Track Fit"
           value={`${summaryStats.averageFit}%`}
-          hint="Alignment with sample career tracks"
+          hint={trackAlignmentHint}
           badgeText="Readiness Fit"
           badgeTone="neutral"
           icon={<Compass size={20} aria-hidden="true" />}
         />
-      </div>
+      </section>
 
       <Card>
         <CardBody className="cr-opp-filters-wrap">
+          {tracksError ? (
+            <div className="cr-alert cr-alert--error" role="alert">
+              <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+              <div style={{ flex: 1 }}>
+                <strong>Unable to load career tracks:</strong> {tracksError}
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void refreshTracks()}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                Retry Tracks
+              </Button>
+            </div>
+          ) : null}
+
           <div className="cr-opp-filters">
             <div className="cr-field cr-opp-filters__search">
               <label htmlFor="opp-search" className="cr-field__label">
@@ -371,18 +423,33 @@ export function OpportunitiesPage({
                 id="opp-track-filter"
                 className="cr-select"
                 value={selectedTrack}
+                disabled={Boolean(tracksError) || (isTracksLoading && tracks.length === 0)}
+                aria-busy={isTracksLoading}
                 onChange={(event) => {
                   setSelectedTrack(event.target.value);
                   setCurrentPage(1);
                 }}
               >
-                <option value="all">All Tracks</option>
-                {tracks.map((track) => (
-                  <option key={track.id} value={track.id}>
-                    {track.label}
-                  </option>
-                ))}
+                {tracksError ? (
+                  <option value="all">Career tracks unavailable</option>
+                ) : isTracksLoading && tracks.length === 0 ? (
+                  <option value="all">Loading career tracks...</option>
+                ) : (
+                  <>
+                    <option value="all">All Tracks</option>
+                    {tracks.map((track) => (
+                      <option key={track.id} value={track.id}>
+                        {track.label}
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
+              {isTracksLoading ? (
+                <span role="status" className="cr-field__hint">
+                  Loading career tracks...
+                </span>
+              ) : null}
             </div>
 
             <div className="cr-field">
@@ -455,7 +522,7 @@ export function OpportunitiesPage({
           <div className="cr-opp-results-bar">
             <p className="cr-opp-results-count">
               Showing <strong>{rangeStart}</strong>–<strong>{rangeEnd}</strong> of{' '}
-              <strong>{filteredOpportunities.length}</strong> opportunities
+              <strong>{totalMatchingCount}</strong> opportunities
             </p>
             {hasActiveFilters ? (
               <Button variant="ghost" size="sm" onClick={resetAllFilters}>
@@ -517,7 +584,7 @@ export function OpportunitiesPage({
                 variant="secondary"
                 size="sm"
                 disabled={effectivePage <= 1}
-                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                onClick={() => setCurrentPage(Math.max(1, effectivePage - 1))}
               >
                 Previous
               </Button>
@@ -533,7 +600,9 @@ export function OpportunitiesPage({
                       size="sm"
                       aria-label={`Page ${pageNumber}`}
                       aria-current={isActive ? 'page' : undefined}
-                      onClick={() => setCurrentPage(pageNumber)}
+                      onClick={() =>
+                        setCurrentPage(Math.min(totalPages, Math.max(1, pageNumber)))
+                      }
                     >
                       {pageNumber}
                     </Button>
@@ -546,7 +615,7 @@ export function OpportunitiesPage({
                 size="sm"
                 disabled={effectivePage >= totalPages}
                 onClick={() =>
-                  setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+                  setCurrentPage(Math.min(totalPages, effectivePage + 1))
                 }
               >
                 Next
@@ -563,7 +632,7 @@ export function OpportunitiesPage({
             ? trackLabelMap.get(selectedOpportunity.trackId)
             : undefined
         }
-        onClose={() => setSelectedOpportunity(null)}
+        onClose={handleCloseDetails}
         returnFocusTo={modalTriggerRef.current}
       />
     </DashboardLayout>

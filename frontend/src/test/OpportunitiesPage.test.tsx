@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { OpportunitiesPage } from '../pages/OpportunitiesPage';
+import type { CareerTrackOption } from '../types/career';
 import type { OpportunityFeedPayload } from '../types/opportunity';
 
 const MOCK_FEED: OpportunityFeedPayload = {
@@ -203,5 +204,205 @@ describe('OpportunitiesPage', () => {
         screen.getByRole('heading', { name: /opportunity dashboard/i }),
       ).toBeInTheDocument();
     });
+  });
+
+  it('traps keyboard focus inside OpportunityDetailsModal (Tab, Shift+Tab, Escape, focus return)', async () => {
+    const user = userEvent.setup();
+    const loadLiveOpportunities = vi.fn().mockResolvedValue(MOCK_FEED);
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={2} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /opportunity dashboard/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Verify KPI section uses responsive .cr-grid-4 class
+    const kpiSection = screen.getByRole('region', {
+      name: /opportunity feed summary/i,
+    });
+    expect(kpiSection).toHaveClass('cr-grid-4');
+
+    // Open modal from first card (has safe Apply Now link)
+    const detailButtons = screen.getAllByRole('button', { name: /view details/i });
+    const triggerButton = detailButtons[0];
+    await user.click(triggerButton);
+
+    const dialog = screen.getByRole('dialog');
+    const closeIconButton = within(dialog).getByRole('button', {
+      name: /close opportunity details/i,
+    });
+    const footerCloseButton = within(dialog).getByRole('button', {
+      name: /^close$/i,
+    });
+    const applyLink = within(dialog).getByRole('link', { name: /apply now/i });
+
+    // 1. Modal opens and initial focus enters the modal
+    expect(closeIconButton).toHaveFocus();
+
+    // 2. Tab cycles forward through modal controls and wraps back to first
+    await user.tab();
+    expect(footerCloseButton).toHaveFocus();
+
+    await user.tab();
+    expect(applyLink).toHaveFocus();
+
+    await user.tab();
+    expect(closeIconButton).toHaveFocus();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // 3. Shift+Tab cycles backward and wraps to last focusable control
+    await user.tab({ shift: true });
+    expect(applyLink).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(footerCloseButton).toHaveFocus();
+
+    // 4. Focus cannot escape the modal even if external focus attempt occurs
+    const searchInput = screen.getByLabelText(/search opportunities/i);
+    searchInput.focus();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // 5. Escape closes the modal and 6. Focus returns to triggering element
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(triggerButton).toHaveFocus();
+  });
+
+  it('surfaces career tracks loading and error states with retry without hardcoded sample hints', async () => {
+    const user = userEvent.setup();
+    const loadLiveOpportunities = vi.fn().mockResolvedValue(MOCK_FEED);
+
+    let resolveTracks!: (tracks: CareerTrackOption[]) => void;
+    const loadLiveTracks = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<CareerTrackOption[]>((resolve) => {
+            resolveTracks = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error('Tracks endpoint timed out'))
+      .mockResolvedValueOnce([
+        { id: 'frontend-eng', label: 'Frontend Engineering' },
+        { id: 'fullstack-ai', label: 'Fullstack & AI' },
+      ]);
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage
+          adapter={{ loadLiveOpportunities }}
+          tracksAdapter={{ loadLiveTracks }}
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /opportunity dashboard/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Loading state is surfaced while career tracks are pending
+    expect(screen.getAllByText(/loading career tracks/i).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/career track/i)).toBeDisabled();
+    expect(
+      screen.queryByText(/alignment with sample career tracks/i),
+    ).not.toBeInTheDocument();
+
+    // Resolving tracks populates dropdown and updates KPI hint
+    resolveTracks([
+      { id: 'frontend-eng', label: 'Frontend Engineering' },
+      { id: 'fullstack-ai', label: 'Fullstack & AI' },
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/career track/i)).not.toBeDisabled();
+    });
+    expect(
+      screen.getByRole('option', { name: 'Frontend Engineering' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/across 2 loaded career tracks/i),
+    ).toBeInTheDocument();
+
+    // Refresh fails tracks -> displays meaningful error alert and Retry Tracks button
+    await user.click(screen.getByRole('button', { name: /refresh/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /unable to load career tracks: tracks endpoint timed out/i,
+      );
+    });
+    expect(screen.getByLabelText(/career track/i)).toBeDisabled();
+
+    // Retry Tracks recovers cleanly
+    await user.click(screen.getByRole('button', { name: /retry tracks/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/career track/i)).not.toBeDisabled();
+    });
+    expect(
+      screen.queryByText(/unable to load career tracks/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it('computes Previous and Next pagination cleanly from effectivePage when page count shrinks', async () => {
+    const user = userEvent.setup();
+    const smallerFeed: OpportunityFeedPayload = {
+      ...MOCK_FEED,
+      opportunities: MOCK_FEED.opportunities.slice(0, 2),
+      pagination: { page: 1, pageSize: 1, totalItems: 2, totalPages: 2 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn()
+      .mockResolvedValueOnce(MOCK_FEED)
+      .mockResolvedValueOnce(smallerFeed);
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={1} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /opportunity dashboard/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Navigate to Page 3 of 3
+    await user.click(screen.getByRole('button', { name: 'Page 3' }));
+    expect(screen.getByRole('button', { name: 'Page 3' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: /^next$/i })).toBeDisabled();
+
+    // Refresh reduces total results to 2 pages -> effectivePage clamps to 2
+    await user.click(screen.getByRole('button', { name: /refresh/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Page 3' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: /^next$/i })).toBeDisabled();
+
+    // Previous uses effectivePage (2 -> 1), not stale currentPage (3 -> 2)
+    await user.click(screen.getByRole('button', { name: /^previous$/i }));
+    expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: /^previous$/i })).toBeDisabled();
   });
 });

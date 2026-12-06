@@ -3,7 +3,7 @@
 **Prepared by:** Sanyukta (Frontend Owner)  
 **Target Owner:** Rajvardhan (Backend Owner)  
 **Frontend Module:** Opportunity Dashboard (`/opportunities`)  
-**Related Frontend Types:** `frontend/src/types/opportunity.ts`, `frontend/src/services/opportunityService.ts`
+**Related Frontend Types:** `frontend/src/types/opportunity.ts` (`OpportunityFeedPayload`, `OpportunityPagination`, `OpportunityQueryParams`), `frontend/src/services/opportunityService.ts` (`OpportunityServiceAdapter`, `buildOpportunityQueryString`)
 
 ---
 

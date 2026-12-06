@@ -26,9 +26,29 @@ interface OpportunityDetailsModalProps {
   returnFocusTo?: HTMLElement | null;
 }
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      !element.hasAttribute('disabled') &&
+      element.getAttribute('aria-hidden') !== 'true' &&
+      getComputedStyle(element).display !== 'none' &&
+      getComputedStyle(element).visibility !== 'hidden',
+  );
+}
+
 /**
- * Accessible opportunity detail modal supporting Escape key dismissal,
- * initial close-button focus, and focus restoration to the triggering control.
+ * Accessible opportunity detail modal supporting keyboard focus trapping
+ * (Tab / Shift+Tab), Escape dismissal, initial focus entry, and focus
+ * restoration to the previously focused trigger element.
  */
 export function OpportunityDetailsModal({
   opportunity,
@@ -38,31 +58,94 @@ export function OpportunityDetailsModal({
 }: OpportunityDetailsModalProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const returnFocusToRef = useRef<HTMLElement | null | undefined>(returnFocusTo);
+  returnFocusToRef.current = returnFocusTo;
+
+  const isOpen = opportunity !== null;
+
   useEffect(() => {
-    if (!opportunity) return;
+    if (!isOpen) return;
+
+    const previouslyFocused =
+      returnFocusToRef.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    closeButtonRef.current?.focus();
+
+    if (closeButtonRef.current) {
+      closeButtonRef.current.focus();
+    } else if (dialogRef.current) {
+      const focusable = getFocusableElements(dialogRef.current);
+      (focusable[0] ?? dialogRef.current).focus();
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== 'Tab' || !dialogRef.current) {
+        return;
+      }
+
+      const focusable = getFocusableElements(dialogRef.current);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+
+      if (!(activeElement instanceof Node) || !dialogRef.current.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+
+      if (event.shiftKey && (activeElement === first || activeElement === dialogRef.current)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-      if (returnFocusTo && document.contains(returnFocusTo)) {
-        returnFocusTo.focus();
+    const handleFocusIn = (event: FocusEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      if (event.target instanceof Node && !dialog.contains(event.target)) {
+        const focusable = getFocusableElements(dialog);
+        (closeButtonRef.current ?? focusable[0] ?? dialog).focus();
       }
     };
-  }, [opportunity, onClose, returnFocusTo]);
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('focusin', handleFocusIn);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('focusin', handleFocusIn);
+
+      const targetToRestore = returnFocusToRef.current ?? previouslyFocused;
+      if (targetToRestore && document.contains(targetToRestore)) {
+        targetToRestore.focus();
+      }
+    };
+  }, [isOpen]);
 
   if (!opportunity) {
     return null;
@@ -76,11 +159,13 @@ export function OpportunityDetailsModal({
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          onClose();
+          onCloseRef.current();
         }
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="cr-modal-dialog"
         role="dialog"
         aria-modal="true"
@@ -115,7 +200,7 @@ export function OpportunityDetailsModal({
             ref={closeButtonRef}
             type="button"
             className="cr-modal-close"
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             aria-label="Close opportunity details"
           >
             <X size={18} aria-hidden="true" />
@@ -212,7 +297,7 @@ export function OpportunityDetailsModal({
         </div>
 
         <div className="cr-modal-footer">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={() => onCloseRef.current()}>
             Close
           </Button>
           {hasSafeUrl ? (

@@ -34,7 +34,25 @@ export interface OpportunityDetailItem {
   requiredSkills: string[];
 }
 
+export interface OpportunityPagination {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface OpportunityQueryParams {
+  q?: string;
+  trackId?: string;
+  workMode?: OpportunityWorkMode;
+  opportunityType?: OpportunityJobType;
+  verificationStatus?: OpportunityVerificationStatus;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface OpportunityFeedPayload {
   meta: DataSourceMeta;
   opportunities: OpportunityDetailItem[];
+  pagination?: OpportunityPagination;
 }
