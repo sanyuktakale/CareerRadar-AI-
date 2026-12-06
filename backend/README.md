@@ -12,20 +12,23 @@ backend/
 │   │   └── routes/
 │   │       ├── dashboard.py       # GET /api/v1/dashboard, PATCH /api/v1/dashboard/roadmap/{id}
 │   │       ├── health.py          # GET /health and GET /api/v1/health
+│   │       ├── profile.py         # GET, POST, PUT, PATCH /api/v1/profile
 │   │       └── tracks.py          # GET /api/v1/tracks, GET /api/v1/tracks/{track_id}
 │   ├── core/
 │   │   ├── config.py              # Environment configuration (pydantic-settings)
 │   │   └── exceptions.py          # Structured JSON error handlers
 │   ├── db/
 │   │   ├── base.py                # SQLAlchemy DeclarativeBase
-│   │   ├── models.py              # ORM tables (profiles, tracks, matches, skills, roadmap, opportunities)
+│   │   ├── models.py              # ORM tables (profiles, profile details, tracks, matches, skills, roadmap, opportunities)
 │   │   ├── seed.py                # Idempotent starter seed data
 │   │   └── session.py             # Engine, session factory, and DB health check
 │   ├── schemas/
 │   │   ├── career.py              # CamelCase API schemas matching frontend types
-│   │   └── common.py              # Health and error response schemas
+│   │   ├── common.py              # Health and error response schemas
+│   │   └── profile.py             # Student Profile request/response schemas & validation
 │   ├── services/
 │   │   ├── dashboard_service.py   # Database-backed dashboard & track queries
+│   │   ├── profile_service.py     # Student Profile CRUD + dashboard sync
 │   │   └── readiness.py           # Weighted track readiness calculation (70% skills, 30% roadmap)
 │   └── main.py                    # FastAPI app factory, lifespan, CORS, and router wiring
 ├── tests/                         # Pytest API, config, DB, and CORS test suite
@@ -72,3 +75,9 @@ cd backend
 - `GET /api/v1/tracks/{track_id}` — Get details for a specific career track
 - `GET /api/v1/dashboard` (optional `?track_id=...`) — Student dashboard payload matching `DashboardDataPayload`
 - `PATCH /api/v1/dashboard/roadmap/{milestone_id}` (`{"completed": true|false}`) — Persist milestone completion and return updated readiness metrics
+- `GET /api/v1/profile` — Retrieve full student profile payload matching `StudentProfilePayload`
+- `POST /api/v1/profile` — Create student profile when none exists (`201 Created`, `409 Conflict` if already present)
+- `PUT /api/v1/profile` — Replace editable student profile fields and sync dashboard summary
+- `PATCH /api/v1/profile` — Partially update selected student profile fields and sync dashboard summary
+
+See `../docs/api-documentation.md` for full schemas, validation rules, and frontend integration details.

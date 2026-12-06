@@ -17,6 +17,33 @@ class StudentProfileRecord(Base):
     completed_weekly_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class StudentProfileDetailsRecord(Base):
+    __tablename__ = "student_profile_details"
+
+    profile_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("student_profiles.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    location: Mapped[str] = mapped_column(String(120), nullable=False)
+    headline: Mapped[str] = mapped_column(String(240), nullable=False, default="")
+    github_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    linkedin_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    portfolio_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    institution: Mapped[str] = mapped_column(String(140), nullable=False)
+    degree: Mapped[str] = mapped_column(String(64), nullable=False)
+    graduation_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    gpa: Mapped[str] = mapped_column(String(16), nullable=False, default="")
+    technical_skills: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    preferred_domains: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    preferred_roles: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    opportunity_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    work_mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    preferred_locations: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    availability_window: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
 class CareerTrackRecord(Base):
     __tablename__ = "career_tracks"
 
