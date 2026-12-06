@@ -47,6 +47,10 @@ export function DashboardPage() {
   }, [initialSectionParam]);
 
   const handleSelectSection = (section: DashboardSectionKey) => {
+    if (section === 'opportunity-board') {
+      navigate('/opportunities');
+      return;
+    }
     if (section === 'profile') {
       navigate('/profile');
       return;

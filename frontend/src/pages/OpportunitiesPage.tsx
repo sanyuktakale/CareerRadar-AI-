@@ -1,0 +1,571 @@
+import {
+  Briefcase,
+  CheckCircle2,
+  Compass,
+  FilterX,
+  Globe,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  DashboardLayout,
+  type DashboardSectionKey,
+} from '../components/layout/DashboardLayout';
+import { OpportunityCard } from '../components/opportunities/OpportunityCard';
+import { OpportunityDetailsModal } from '../components/opportunities/OpportunityDetailsModal';
+import { Button, ButtonLink } from '../components/ui/Button';
+import { Card, CardBody } from '../components/ui/Card';
+import { DataModeBanner } from '../components/ui/DataModeBanner';
+import { StatCard } from '../components/ui/StatCard';
+import { useCareerTracks } from '../hooks/useCareerTracks';
+import { useOpportunities } from '../hooks/useOpportunities';
+import type { TracksServiceAdapter } from '../services/dashboardService';
+import type { OpportunityServiceAdapter } from '../services/opportunityService';
+import type {
+  OpportunityDetailItem,
+  OpportunityJobType,
+  OpportunityVerificationStatus,
+  OpportunityWorkMode,
+} from '../types/opportunity';
+
+interface OpportunitiesPageProps {
+  adapter?: OpportunityServiceAdapter;
+  tracksAdapter?: TracksServiceAdapter;
+  pageSize?: number;
+}
+
+const DEFAULT_PAGE_SIZE = 4;
+
+const WORK_MODE_OPTIONS: OpportunityWorkMode[] = ['Remote', 'Hybrid', 'On-site'];
+const JOB_TYPE_OPTIONS: OpportunityJobType[] = [
+  'Internship',
+  'Full-Time',
+  'Co-op',
+  'Apprenticeship',
+];
+const VERIFICATION_OPTIONS: OpportunityVerificationStatus[] = [
+  'Verified',
+  'Official Source',
+  'Pending Verification',
+];
+
+export function OpportunitiesPage({
+  adapter,
+  tracksAdapter,
+  pageSize = DEFAULT_PAGE_SIZE,
+}: OpportunitiesPageProps) {
+  const navigate = useNavigate();
+  const safePageSize = Math.max(1, pageSize);
+
+  const {
+    payload,
+    isLoading: isOpportunitiesLoading,
+    error: opportunitiesError,
+    refresh: refreshOpportunities,
+  } = useOpportunities(adapter);
+
+  const { tracks, refresh: refreshTracks } = useCareerTracks(tracksAdapter);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTrack, setSelectedTrack] = useState<string>('all');
+  const [selectedWorkMode, setSelectedWorkMode] = useState<string>('all');
+  const [selectedJobType, setSelectedJobType] = useState<string>('all');
+  const [selectedVerification, setSelectedVerification] = useState<string>('all');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+
+  const [selectedOpportunity, setSelectedOpportunity] =
+    useState<OpportunityDetailItem | null>(null);
+  const modalTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const trackLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const track of tracks) {
+      map.set(track.id, track.label);
+    }
+    return map;
+  }, [tracks]);
+
+  const allOpportunities = payload?.opportunities ?? [];
+
+  const filteredOpportunities = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
+    return allOpportunities.filter((item) => {
+      if (selectedTrack !== 'all' && item.trackId !== selectedTrack) {
+        return false;
+      }
+      if (selectedWorkMode !== 'all' && item.workMode !== selectedWorkMode) {
+        return false;
+      }
+      if (selectedJobType !== 'all' && item.opportunityType !== selectedJobType) {
+        return false;
+      }
+      if (
+        selectedVerification !== 'all' &&
+        item.verificationStatus !== selectedVerification
+      ) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+
+      const haystack = [
+        item.title,
+        item.companyName,
+        item.location,
+        item.workMode,
+        item.opportunityType,
+        item.eligibility,
+        item.sourceName,
+        ...item.requiredSkills,
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return haystack.includes(query);
+    });
+  }, [
+    allOpportunities,
+    searchQuery,
+    selectedTrack,
+    selectedWorkMode,
+    selectedJobType,
+    selectedVerification,
+  ]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredOpportunities.length / safePageSize),
+  );
+  const effectivePage = Math.min(currentPage, totalPages);
+  const startIndex = (effectivePage - 1) * safePageSize;
+  const paginatedOpportunities = filteredOpportunities.slice(
+    startIndex,
+    startIndex + safePageSize,
+  );
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    selectedTrack !== 'all' ||
+    selectedWorkMode !== 'all' ||
+    selectedJobType !== 'all' ||
+    selectedVerification !== 'all';
+
+  const summaryStats = useMemo(() => {
+    const totalCount = allOpportunities.length;
+    const verifiedCount = allOpportunities.filter(
+      (item) =>
+        item.verificationStatus === 'Verified' ||
+        item.verificationStatus === 'Official Source',
+    ).length;
+    const remoteOrHybridCount = allOpportunities.filter(
+      (item) => item.workMode === 'Remote' || item.workMode === 'Hybrid',
+    ).length;
+    const averageFit =
+      totalCount > 0
+        ? Math.round(
+            allOpportunities.reduce((sum, item) => sum + item.readinessFit, 0) /
+              totalCount,
+          )
+        : 0;
+
+    return {
+      totalCount,
+      verifiedCount,
+      remoteOrHybridCount,
+      averageFit,
+    };
+  }, [allOpportunities]);
+
+  const handleSelectSection = (section: DashboardSectionKey) => {
+    if (section === 'opportunity-board') {
+      return;
+    }
+    if (section === 'profile') {
+      navigate('/profile');
+      return;
+    }
+    navigate(section === 'overview' ? '/dashboard' : `/dashboard?section=${section}`);
+  };
+
+  const handleRefreshAll = async () => {
+    await Promise.all([refreshOpportunities(), refreshTracks()]);
+  };
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setSelectedTrack('all');
+    setSelectedWorkMode('all');
+    setSelectedJobType('all');
+    setSelectedVerification('all');
+    setCurrentPage(1);
+  };
+
+  const handleOpenDetails = (
+    opportunity: OpportunityDetailItem,
+    triggerElement: HTMLButtonElement | null,
+  ) => {
+    modalTriggerRef.current = triggerElement;
+    setSelectedOpportunity(opportunity);
+  };
+
+  if (isOpportunitiesLoading && !payload) {
+    return (
+      <div
+        role="status"
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+        }}
+      >
+        <Card>
+          <CardBody>
+            <p style={{ fontWeight: 600 }}>Loading Opportunity Dashboard...</p>
+          </CardBody>
+        </Card>
+      </div>
+    );
+  }
+
+  if (opportunitiesError || !payload) {
+    return (
+      <div
+        role="alert"
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+        }}
+      >
+        <Card style={{ maxWidth: 480 }}>
+          <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <h1 style={{ fontSize: '1.25rem' }}>Opportunity Dashboard Unavailable</h1>
+            <p style={{ color: 'var(--color-text-secondary)' }}>
+              {opportunitiesError ?? 'Could not load job and internship opportunities.'}
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <Button onClick={() => void handleRefreshAll()}>
+                <RefreshCw size={15} aria-hidden="true" />
+                Retry
+              </Button>
+              <ButtonLink to="/dashboard" variant="secondary">
+                Back to Dashboard
+              </ButtonLink>
+            </div>
+          </CardBody>
+        </Card>
+      </div>
+    );
+  }
+
+  const rangeStart = filteredOpportunities.length === 0 ? 0 : startIndex + 1;
+  const rangeEnd = Math.min(
+    startIndex + safePageSize,
+    filteredOpportunities.length,
+  );
+
+  return (
+    <DashboardLayout
+      activeSection="opportunity-board"
+      onSelectSection={handleSelectSection}
+      studentName="Opportunity Discovery"
+      studentMeta="Internships, Co-ops & Early-Career Roles"
+      dataSourceLabel={payload.meta.label}
+    >
+      <DataModeBanner
+        meta={payload.meta}
+        onRefresh={() => void handleRefreshAll()}
+        isRefreshing={isOpportunitiesLoading}
+      />
+
+      <Card>
+        <CardBody className="cr-opp-hero">
+          <div>
+            <h1 style={{ fontSize: '1.5rem' }}>Opportunity Dashboard</h1>
+            <p style={{ color: 'var(--color-text-secondary)', marginTop: 4 }}>
+              Explore verified internships, co-ops, and early-career openings aligned
+              with your career tracks.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <ButtonLink to="/profile" variant="secondary" size="sm">
+              Update Preferences
+            </ButtonLink>
+            <ButtonLink to="/dashboard" variant="ghost" size="sm">
+              Overview Dashboard
+            </ButtonLink>
+          </div>
+        </CardBody>
+      </Card>
+
+      <div className="cr-kpi-grid">
+        <StatCard
+          label="Open Opportunities"
+          value={String(summaryStats.totalCount)}
+          hint="Across tracked early-career paths"
+          badgeText="Active Feed"
+          badgeTone="brand"
+          icon={<Briefcase size={20} aria-hidden="true" />}
+        />
+        <StatCard
+          label="Verified / Official"
+          value={String(summaryStats.verifiedCount)}
+          hint="Screened sources and direct portals"
+          badgeText="Screened"
+          badgeTone="success"
+          icon={<ShieldCheck size={20} aria-hidden="true" />}
+        />
+        <StatCard
+          label="Remote & Hybrid"
+          value={String(summaryStats.remoteOrHybridCount)}
+          hint="Flexible workplace arrangements"
+          badgeText="Flexible"
+          badgeTone="info"
+          icon={<Globe size={20} aria-hidden="true" />}
+        />
+        <StatCard
+          label="Avg Track Fit"
+          value={`${summaryStats.averageFit}%`}
+          hint="Alignment with sample career tracks"
+          badgeText="Readiness Fit"
+          badgeTone="neutral"
+          icon={<Compass size={20} aria-hidden="true" />}
+        />
+      </div>
+
+      <Card>
+        <CardBody className="cr-opp-filters-wrap">
+          <div className="cr-opp-filters">
+            <div className="cr-field cr-opp-filters__search">
+              <label htmlFor="opp-search" className="cr-field__label">
+                Search opportunities
+              </label>
+              <div className="cr-opp-search-box">
+                <Search size={16} aria-hidden="true" className="cr-opp-search-icon" />
+                <input
+                  id="opp-search"
+                  type="search"
+                  className="cr-input cr-opp-search-input"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Role, company, skill, or location..."
+                />
+              </div>
+            </div>
+
+            <div className="cr-field">
+              <label htmlFor="opp-track-filter" className="cr-field__label">
+                Career Track
+              </label>
+              <select
+                id="opp-track-filter"
+                className="cr-select"
+                value={selectedTrack}
+                onChange={(event) => {
+                  setSelectedTrack(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Tracks</option>
+                {tracks.map((track) => (
+                  <option key={track.id} value={track.id}>
+                    {track.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="cr-field">
+              <label htmlFor="opp-mode-filter" className="cr-field__label">
+                Work Mode
+              </label>
+              <select
+                id="opp-mode-filter"
+                className="cr-select"
+                value={selectedWorkMode}
+                onChange={(event) => {
+                  setSelectedWorkMode(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Modes</option>
+                {WORK_MODE_OPTIONS.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {mode}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="cr-field">
+              <label htmlFor="opp-type-filter" className="cr-field__label">
+                Opportunity Type
+              </label>
+              <select
+                id="opp-type-filter"
+                className="cr-select"
+                value={selectedJobType}
+                onChange={(event) => {
+                  setSelectedJobType(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Types</option>
+                {JOB_TYPE_OPTIONS.map((jobType) => (
+                  <option key={jobType} value={jobType}>
+                    {jobType}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="cr-field">
+              <label htmlFor="opp-verification-filter" className="cr-field__label">
+                Verification Status
+              </label>
+              <select
+                id="opp-verification-filter"
+                className="cr-select"
+                value={selectedVerification}
+                onChange={(event) => {
+                  setSelectedVerification(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">All Statuses</option>
+                {VERIFICATION_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="cr-opp-results-bar">
+            <p className="cr-opp-results-count">
+              Showing <strong>{rangeStart}</strong>–<strong>{rangeEnd}</strong> of{' '}
+              <strong>{filteredOpportunities.length}</strong> opportunities
+            </p>
+            {hasActiveFilters ? (
+              <Button variant="ghost" size="sm" onClick={resetAllFilters}>
+                <FilterX size={15} aria-hidden="true" />
+                Reset Filters
+              </Button>
+            ) : (
+              <span className="cr-opp-verified-note">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                Direct external application links checked for valid HTTP/HTTPS URLs
+              </span>
+            )}
+          </div>
+        </CardBody>
+      </Card>
+
+      {filteredOpportunities.length === 0 ? (
+        <Card>
+          <CardBody className="cr-opp-empty">
+            <h2 style={{ fontSize: '1.15rem' }}>No matching opportunities found</h2>
+            <p style={{ color: 'var(--color-text-secondary)', maxWidth: 520 }}>
+              {hasActiveFilters
+                ? 'No listings matched your current search or filter combination. Try clearing one or more filters.'
+                : 'No opportunities are available in the feed right now. Refresh to check again.'}
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {hasActiveFilters ? (
+                <Button variant="secondary" onClick={resetAllFilters}>
+                  <FilterX size={15} aria-hidden="true" />
+                  Clear All Filters
+                </Button>
+              ) : null}
+              <Button variant="primary" onClick={() => void handleRefreshAll()}>
+                <RefreshCw size={15} aria-hidden="true" />
+                Refresh Feed
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      ) : (
+        <>
+          <div className="cr-opp-grid">
+            {paginatedOpportunities.map((opportunity) => (
+              <OpportunityCard
+                key={opportunity.id}
+                opportunity={opportunity}
+                trackLabel={trackLabelMap.get(opportunity.trackId)}
+                onViewDetails={handleOpenDetails}
+              />
+            ))}
+          </div>
+
+          {totalPages > 1 ? (
+            <nav
+              className="cr-pagination"
+              aria-label="Opportunity results pagination"
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={effectivePage <= 1}
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              >
+                Previous
+              </Button>
+
+              <div className="cr-pagination__pages">
+                {Array.from({ length: totalPages }, (_, index) => {
+                  const pageNumber = index + 1;
+                  const isActive = pageNumber === effectivePage;
+                  return (
+                    <Button
+                      key={pageNumber}
+                      variant={isActive ? 'primary' : 'secondary'}
+                      size="sm"
+                      aria-label={`Page ${pageNumber}`}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => setCurrentPage(pageNumber)}
+                    >
+                      {pageNumber}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={effectivePage >= totalPages}
+                onClick={() =>
+                  setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+                }
+              >
+                Next
+              </Button>
+            </nav>
+          ) : null}
+        </>
+      )}
+
+      <OpportunityDetailsModal
+        opportunity={selectedOpportunity}
+        trackLabel={
+          selectedOpportunity
+            ? trackLabelMap.get(selectedOpportunity.trackId)
+            : undefined
+        }
+        onClose={() => setSelectedOpportunity(null)}
+        returnFocusTo={modalTriggerRef.current}
+      />
+    </DashboardLayout>
+  );
+}

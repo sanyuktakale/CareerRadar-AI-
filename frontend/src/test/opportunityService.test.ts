@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as configModule from '../services/config';
+import {
+  fetchOpportunitiesFeed,
+  isSafeApplicationUrl,
+} from '../services/opportunityService';
+import type { OpportunityFeedPayload } from '../types/opportunity';
+
+describe('opportunityService', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('validates application URLs safely for http and https protocols only', () => {
+    expect(isSafeApplicationUrl('https://example.com/jobs/apply')).toBe(true);
+    expect(isSafeApplicationUrl('http://localhost:8000/apply')).toBe(true);
+    expect(isSafeApplicationUrl('  https://careers.acme.dev/role/1  ')).toBe(true);
+
+    expect(isSafeApplicationUrl('')).toBe(false);
+    expect(isSafeApplicationUrl('   ')).toBe(false);
+    expect(isSafeApplicationUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeApplicationUrl('data:text/html,<h1>x</h1>')).toBe(false);
+    expect(isSafeApplicationUrl('ftp://files.example.com/job.pdf')).toBe(false);
+    expect(isSafeApplicationUrl('not-a-valid-url')).toBe(false);
+  });
+
+  it('returns an isolated clone of sample opportunities when sample mode is active', async () => {
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: '',
+      useSampleData: true,
+    });
+
+    const first = await fetchOpportunitiesFeed();
+    const second = await fetchOpportunitiesFeed();
+
+    expect(first.meta.source).toBe('sample');
+    expect(first.opportunities.length).toBeGreaterThanOrEqual(8);
+
+    first.opportunities[0].title = 'Mutated Title';
+    expect(second.opportunities[0].title).not.toBe('Mutated Title');
+  });
+
+  it('supports an injected live opportunities adapter and normalizes source metadata', async () => {
+    const mockPayload: OpportunityFeedPayload = {
+      meta: {
+        source: 'sample',
+        label: 'FastAPI Opportunities',
+        note: 'Mock live response.',
+        lastUpdated: '2026-12-06',
+      },
+      opportunities: [],
+    };
+
+    const loadLiveOpportunities = vi.fn().mockResolvedValue(mockPayload);
+    const controller = new AbortController();
+
+    const result = await fetchOpportunitiesFeed({
+      signal: controller.signal,
+      loadLiveOpportunities,
+    });
+
+    expect(loadLiveOpportunities).toHaveBeenCalledWith(controller.signal);
+    expect(result.meta.source).toBe('api');
+  });
+
+  it('throws ABORTED if called with an already-aborted signal', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      fetchOpportunitiesFeed({ signal: controller.signal }),
+    ).rejects.toMatchObject({ code: 'ABORTED' });
+  });
+
+  it('throws NOT_CONFIGURED in live mode without a live opportunity adapter', async () => {
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: 'http://127.0.0.1:8000',
+      useSampleData: false,
+    });
+
+    await expect(fetchOpportunitiesFeed()).rejects.toMatchObject({
+      code: 'NOT_CONFIGURED',
+    });
+  });
+});

@@ -75,6 +75,14 @@ export function Navbar() {
             Student Dashboard
           </Link>
           <Link
+            to="/opportunities"
+            className={`cr-navbar__link ${
+              location.pathname.startsWith('/opportunities') ? 'cr-navbar__link--active' : ''
+            }`.trim()}
+          >
+            Opportunities
+          </Link>
+          <Link
             to="/profile"
             className={`cr-navbar__link ${
               location.pathname.startsWith('/profile') ? 'cr-navbar__link--active' : ''
@@ -138,6 +146,13 @@ export function Navbar() {
           onClick={() => closeMenu(false)}
         >
           Student Dashboard
+        </Link>
+        <Link
+          to="/opportunities"
+          className="cr-navbar__link"
+          onClick={() => closeMenu(false)}
+        >
+          Opportunities
         </Link>
         <Link
           to="/profile"
