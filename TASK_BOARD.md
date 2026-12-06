@@ -9,5 +9,6 @@
 | T5 | Student Profile Second-Level Review Follow-Up Fixes | Sanyukta | Done (Merged PR #5) | `fix/student-profile-review-feedback` |
 | T6 | Student Profile Backend API (`GET / POST / PUT / PATCH /api/v1/profile`, DB tables, tests, docs) | Rajvardhan | Done (Merged PR #6) | `feature/rajvardhan-student-profile-api` |
 | T7 | Connect Live Frontend Dashboard & Profile Adapters to FastAPI | Sanyukta & Rajvardhan | Planned (Next) | Wire `apiRequest` into `dashboardService.ts`, `profileService.ts`, and `DashboardPage.tsx` milestone persistence |
-| T8 | Auth/Registration, Opportunity Search/Filters, Saved Bookmarks & AI Matching | Sanyukta & Rajvardhan | Planned (Phase 2) | Currently out of MVP scope / documented in `docs/FINAL_QA_REPORT.md` |
-| T9 | Opportunity Dashboard UI (`/opportunities`, reusable cards, details modal, filters, pagination, API spec) | Sanyukta | In Progress (Ready for Review) | `feature/sanyukta-opportunity-dashboard` |
+| T8 | Auth/Registration, Saved Bookmarks & AI Matching | Sanyukta & Rajvardhan | Planned (Phase 2) | Currently out of MVP scope / documented in `docs/FINAL_QA_REPORT.md` |
+| T9 | Opportunity Dashboard UI (`/opportunities`, reusable cards, details modal, filters, pagination, API spec) | Sanyukta | Done (Merged PR #7) | `feature/sanyukta-opportunity-dashboard` |
+| T10 | Opportunity Search Backend API (`GET /api/v1/opportunities`, `GET /api/v1/opportunities/{id}`, filters, sorting, pagination, deduplication, tests, docs) | Rajvardhan | In Progress (Ready for Review) | `feature/rajvardhan-opportunity-search-api` |

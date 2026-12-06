@@ -1,15 +1,170 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import (
     CareerMatchRecord,
     CareerTrackRecord,
+    OpportunityDetailsRecord,
     OpportunityRecord,
     RoadmapMilestoneRecord,
     SkillMetricRecord,
     StudentProfileDetailsRecord,
     StudentProfileRecord,
 )
+
+
+def _build_default_opportunity_details(
+    opportunities: list[OpportunityRecord],
+) -> list[OpportunityDetailsRecord]:
+    checked_at = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
+    catalog: dict[str, dict[str, object]] = {
+        "opp-1": {
+            "domain": "Developer Tools & SaaS",
+            "work_mode": "Remote",
+            "opportunity_type": "Internship",
+            "is_paid": True,
+            "compensation": "$38 / hr",
+            "duration": "12 weeks",
+            "eligibility": "BS/MS CS or related major, graduating 2026–2028",
+            "application_deadline": "2027-02-15",
+            "source_name": "Northstar Cloud Sample Catalog",
+            "application_url": "https://example.com/jobs/northstar-frontend-intern",
+            "summary": "Build accessible React and TypeScript interfaces, reusable design tokens, and component tests.",
+            "responsibilities": [
+                "Build responsive dashboard views in React and TypeScript.",
+                "Write component and integration tests using Vitest.",
+            ],
+            "required_skills": ["React", "TypeScript", "CSS", "Vitest"],
+        },
+        "opp-2": {
+            "domain": "Frontend & UI Engineering",
+            "work_mode": "Hybrid",
+            "opportunity_type": "Internship",
+            "is_paid": True,
+            "compensation": "$34 / hr",
+            "duration": "10 weeks",
+            "eligibility": "Undergraduate juniors & seniors with React portfolio projects",
+            "application_deadline": "2027-02-28",
+            "source_name": "CanvasFlow Sample Catalog",
+            "application_url": "https://example.com/jobs/canvasflow-ui-intern",
+            "summary": "Contribute reusable form primitives, accessible dialogs, and responsive layout utilities.",
+            "responsibilities": [
+                "Develop and document accessible UI components.",
+                "Audit responsive breakpoints across desktop and mobile viewports.",
+            ],
+            "required_skills": ["React", "TypeScript", "Design Systems", "Accessibility"],
+        },
+        "opp-3": {
+            "domain": "Full-Stack & AI Applications",
+            "work_mode": "Hybrid",
+            "opportunity_type": "Co-op",
+            "is_paid": True,
+            "compensation": "$42 / hr",
+            "duration": "6 months",
+            "eligibility": "Junior/Senior CS students with React + Python experience",
+            "application_deadline": "2027-01-31",
+            "source_name": "SignalMesh Sample Catalog",
+            "application_url": "https://example.com/jobs/signalmesh-fullstack-ai",
+            "summary": "Build student workflow tooling combining React interfaces with FastAPI APIs and evaluation checks.",
+            "responsibilities": [
+                "Create interactive evaluation views in React and TypeScript.",
+                "Develop FastAPI endpoints and Pydantic schemas.",
+            ],
+            "required_skills": ["React", "Python", "FastAPI", "SQL"],
+        },
+        "opp-4": {
+            "domain": "EdTech & Learning Platforms",
+            "work_mode": "Remote",
+            "opportunity_type": "Internship",
+            "is_paid": False,
+            "compensation": "Unpaid (Academic Credit)",
+            "duration": "8 weeks",
+            "eligibility": "Enrolled BS/MS students in CS, Data Science, or Statistics",
+            "application_deadline": None,
+            "source_name": "BrightPath Sample Catalog",
+            "application_url": "https://example.com/jobs/brightpath-product-analytics",
+            "summary": "Analyze student activation funnels, cohort retention, and experiment outcomes.",
+            "responsibilities": [
+                "Query product telemetry tables using SQL.",
+                "Build KPI reports and cohort retention summaries.",
+            ],
+            "required_skills": ["SQL", "Experiment Design", "Python"],
+        },
+        "opp-5": {
+            "domain": "Frontend & UI Engineering",
+            "work_mode": "On-site",
+            "opportunity_type": "Full-Time",
+            "is_paid": True,
+            "compensation": "$88,000 – $96,000 / yr",
+            "duration": "Full-Time",
+            "eligibility": "Graduating Class of 2026 or 2027 (B.S. / B.Tech)",
+            "application_deadline": None,
+            "source_name": "Veridian Sample Catalog",
+            "application_url": "https://example.com/jobs/veridian-web-engineer",
+            "summary": "Ship student-facing web applications with clean REST API integration and TypeScript contracts.",
+            "responsibilities": [
+                "Implement customer workflows in TypeScript and React.",
+                "Integrate typed backend APIs with structured error handling.",
+            ],
+            "required_skills": ["React", "TypeScript", "REST APIs", "Git"],
+        },
+    }
+
+    records: list[OpportunityDetailsRecord] = []
+    for opp in opportunities:
+        preset = catalog.get(opp.id)
+        if preset is not None:
+            url = str(preset["application_url"])
+            records.append(
+                OpportunityDetailsRecord(
+                    opportunity_id=opp.id,
+                    domain=str(preset["domain"]),
+                    work_mode=str(preset["work_mode"]),
+                    opportunity_type=str(preset["opportunity_type"]),
+                    is_paid=preset["is_paid"],  # type: ignore[arg-type]
+                    compensation=preset["compensation"],  # type: ignore[arg-type]
+                    duration=str(preset["duration"]),
+                    eligibility=str(preset["eligibility"]),
+                    application_deadline=preset["application_deadline"],  # type: ignore[arg-type]
+                    source_name=str(preset["source_name"]),
+                    source_type="sample",
+                    verification_status="Pending Verification",
+                    application_url=url,
+                    summary=str(preset["summary"]),
+                    responsibilities=list(preset["responsibilities"]),  # type: ignore[arg-type]
+                    required_skills=list(preset["required_skills"]),  # type: ignore[arg-type]
+                    dedupe_key=f"{opp.organization.strip().lower()}::{opp.role.strip().lower()}::{url.lower()}",
+                    last_checked_at=checked_at,
+                )
+            )
+        else:
+            fallback_url = f"https://example.com/jobs/{opp.id}"
+            inferred_mode = "Remote" if "remote" in opp.location.lower() else "Hybrid"
+            records.append(
+                OpportunityDetailsRecord(
+                    opportunity_id=opp.id,
+                    domain="Software Engineering",
+                    work_mode=inferred_mode,
+                    opportunity_type="Internship",
+                    is_paid=None,
+                    compensation=None,
+                    duration="12 weeks",
+                    eligibility="Enrolled university students",
+                    application_deadline=None,
+                    source_name="CareerRadar Sample Catalog",
+                    source_type="sample",
+                    verification_status="Pending Verification",
+                    application_url=fallback_url,
+                    summary=f"{opp.role} opportunity at {opp.organization}.",
+                    responsibilities=[f"Contribute as {opp.role}."],
+                    required_skills=[],
+                    dedupe_key=f"{opp.organization.strip().lower()}::{opp.role.strip().lower()}::{fallback_url.lower()}",
+                    last_checked_at=checked_at,
+                )
+            )
+    return records
 
 
 def _build_default_profile_details(profile_id: str) -> StudentProfileDetailsRecord:
@@ -52,13 +207,27 @@ def seed_baseline_data(db: Session) -> None:
     """Populate baseline CareerRadar records idempotently when the database is empty."""
     existing_track = db.scalar(select(CareerTrackRecord.id).limit(1))
     if existing_track is not None:
-        # Backfill extended profile details if upgrading an existing seeded database.
+        # Backfill extended profile & opportunity details if upgrading an existing seeded database.
+        changed = False
         existing_profile = db.scalar(select(StudentProfileRecord).limit(1))
         if existing_profile is not None:
             existing_details = db.get(StudentProfileDetailsRecord, existing_profile.id)
             if existing_details is None:
                 db.add(_build_default_profile_details(existing_profile.id))
-                db.commit()
+                changed = True
+
+        existing_opps = db.scalars(select(OpportunityRecord)).all()
+        missing_opps = [
+            opp
+            for opp in existing_opps
+            if db.get(OpportunityDetailsRecord, opp.id) is None
+        ]
+        if missing_opps:
+            db.add_all(_build_default_opportunity_details(missing_opps))
+            changed = True
+
+        if changed:
+            db.commit()
         return
 
     tracks = [
@@ -389,6 +558,8 @@ def seed_baseline_data(db: Session) -> None:
         ),
     ]
 
+    opportunity_details = _build_default_opportunity_details(opportunities)
+
     db.add_all(tracks)
     db.add(profile)
     db.add(profile_details)
@@ -396,4 +567,5 @@ def seed_baseline_data(db: Session) -> None:
     db.add_all(skills)
     db.add_all(roadmap)
     db.add_all(opportunities)
+    db.add_all(opportunity_details)
     db.commit()

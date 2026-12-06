@@ -12,6 +12,7 @@ backend/
 │   │   └── routes/
 │   │       ├── dashboard.py       # GET /api/v1/dashboard, PATCH /api/v1/dashboard/roadmap/{id}
 │   │       ├── health.py          # GET /health and GET /api/v1/health
+│   │       ├── opportunities.py   # GET /api/v1/opportunities, GET /api/v1/opportunities/{id}
 │   │       ├── profile.py         # GET, POST, PUT, PATCH /api/v1/profile
 │   │       └── tracks.py          # GET /api/v1/tracks, GET /api/v1/tracks/{track_id}
 │   ├── core/
@@ -25,9 +26,11 @@ backend/
 │   ├── schemas/
 │   │   ├── career.py              # CamelCase API schemas matching frontend types
 │   │   ├── common.py              # Health and error response schemas
+│   │   ├── opportunity.py         # Opportunity search/filter/pagination schemas
 │   │   └── profile.py             # Student Profile request/response schemas & validation
 │   ├── services/
 │   │   ├── dashboard_service.py   # Database-backed dashboard & track queries
+│   │   ├── opportunity_service.py # Opportunity search, deduplication, sorting, pagination
 │   │   ├── profile_service.py     # Student Profile CRUD + dashboard sync
 │   │   └── readiness.py           # Weighted track readiness calculation (70% skills, 30% roadmap)
 │   └── main.py                    # FastAPI app factory, lifespan, CORS, and router wiring
@@ -79,5 +82,7 @@ cd backend
 - `POST /api/v1/profile` — Create student profile when none exists (`201 Created`, `409 Conflict` if already present)
 - `PUT /api/v1/profile` — Replace editable student profile fields and sync dashboard summary
 - `PATCH /api/v1/profile` — Partially update selected student profile fields and sync dashboard summary
+- `GET /api/v1/opportunities` — Search, filter, deduplicate, sort, and paginate opportunity listings (`q`, `trackId`, `domain`, `role`, `skill`, `location`, `workMode`, `opportunityType`, `compensationType`, `duration`, `company`, `verificationStatus`, `page`, `pageSize`, `sortBy`, `sortOrder`)
+- `GET /api/v1/opportunities/{opportunity_id}` — Retrieve full details for a single opportunity
 
 See `../docs/api-documentation.md` for full schemas, validation rules, and frontend integration details.
