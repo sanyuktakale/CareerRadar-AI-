@@ -1,0 +1,230 @@
+# CareerRadar AI — Backend API Documentation
+
+Base URL (local development): `http://127.0.0.1:8000`
+API v1 Prefix: `/api/v1`
+Content Type: `application/json` (`camelCase` JSON payloads)
+
+---
+
+## Error Response Envelope
+
+All error responses return a consistent JSON structure:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed.",
+    "details": [
+      {
+        "loc": ["body", "email"],
+        "msg": "Value error, Enter a valid email address.",
+        "type": "value_error"
+      }
+    ]
+  }
+}
+```
+
+Common error codes:
+- `404 NOT_FOUND` — Missing profile, track, or milestone resource
+- `409 CONFLICT` — Attempting `POST /api/v1/profile` when a student profile already exists
+- `422 VALIDATION_ERROR` — Invalid field types, bounds, enum values, or unexpected extra fields (`extra="forbid"`)
+- `500 DATABASE_ERROR` / `INTERNAL_SERVER_ERROR` — Unexpected server or database failures
+- `503` (Health endpoint) — Database connectivity degraded
+
+---
+
+## Health & Service Discovery
+
+### `GET /`
+Returns service metadata and discovery links (`service`, `version`, `environment`, `health`, `apiHealth`, `docs`).
+
+### `GET /health` & `GET /api/v1/health`
+Returns API and database connectivity status (`200 OK` when connected, `503 Service Unavailable` when degraded).
+
+---
+
+## Career Tracks
+
+### `GET /api/v1/tracks`
+Returns all available career tracks for dropdowns and filtering (`list[CareerTrackOptionSchema]`):
+
+```json
+[
+  { "id": "frontend-eng", "label": "Frontend Engineering" },
+  { "id": "fullstack-ai", "label": "Full-Stack AI Apps" },
+  { "id": "product-data", "label": "Product & Data Analytics" }
+]
+```
+
+### `GET /api/v1/tracks/{track_id}`
+Returns `CareerTrackDetailSchema` (`id`, `label`, `description`) or `404 NOT_FOUND`.
+
+---
+
+## Student Dashboard
+
+### `GET /api/v1/dashboard`
+Optional query parameter: `?track_id=<slug>` (pattern `^[a-z0-9-]+$`).
+Returns `DashboardDataPayload` (`meta`, `profile`, `tracks`, `careerMatches`, `skills`, `roadmap`, `opportunities`).
+
+The `profile` summary in `GET /api/v1/dashboard` stays synchronized with changes saved via `/api/v1/profile` (`name`, `academicStanding`, `major`, `targetTrackId`, `weeklyStudyHoursGoal`, and recalculated `readinessScore`).
+
+### `PATCH /api/v1/dashboard/roadmap/{milestone_id}`
+Request body (`extra="forbid"`):
+```json
+{ "completed": true }
+```
+Returns `200 OK` with `{ "milestone": ..., "readiness": ... }`, or `404 NOT_FOUND`.
+
+---
+
+## Student Profile
+
+Persisted across `student_profiles` (core summary synced with Dashboard) and `student_profile_details` (extended student, education, skills, and preference fields). All contracts match `frontend/src/types/profile.ts`.
+
+### `GET /api/v1/profile`
+Retrieves the persisted student profile.
+
+- **Response (`200 OK`)** — `StudentProfilePayload`:
+```json
+{
+  "meta": {
+    "source": "api",
+    "label": "FastAPI Backend",
+    "note": "Loaded student profile from database.",
+    "lastUpdated": "2026-12-06 15:18 UTC"
+  },
+  "profile": {
+    "id": "student-demo-01",
+    "fullName": "Aarav Mehta",
+    "email": "aarav.mehta@university.edu",
+    "location": "San Jose, CA",
+    "headline": "CS Junior building accessible React interfaces and practical AI student tools.",
+    "githubUrl": "https://github.com/aarav-mehta-demo",
+    "linkedinUrl": "https://linkedin.com/in/aarav-mehta-demo",
+    "portfolioUrl": "https://aaravmehta.example.dev",
+    "institution": "State University of Engineering",
+    "degree": "B.S.",
+    "major": "Computer Science",
+    "academicStanding": "Junior (3rd Year)",
+    "graduationYear": 2027,
+    "gpa": "3.78",
+    "technicalSkills": ["React", "TypeScript", "HTML & CSS", "Git & GitHub", "Python"],
+    "targetTrackId": "frontend-eng",
+    "preferredDomains": [
+      "Frontend & UI Engineering",
+      "Developer Tools & SaaS",
+      "EdTech & Learning Platforms"
+    ],
+    "preferredRoles": [
+      "Frontend Software Engineer Intern",
+      "UI / Design Systems Intern"
+    ],
+    "opportunityType": "Internship",
+    "workMode": "Hybrid",
+    "preferredLocations": ["Remote", "San Francisco Bay Area", "New York, NY"],
+    "availabilityWindow": "Summer 2027 (May – August)",
+    "weeklyStudyHoursGoal": 10
+  }
+}
+```
+- **Error Responses**:
+  - `404 NOT_FOUND` if no student profile exists in the database.
+
+---
+
+### `POST /api/v1/profile`
+Creates the student profile when none exists in the database (e.g., when started with `SEED_DEMO_DATA=false`).
+
+- **Request Body** (`StudentProfileUpdateRequest`, `extra="forbid"`):
+  Matches `StudentProfileUpdateInput` (`Omit<StudentProfileFormData, 'id'>`) — server-owned `id` must be omitted.
+- **Response (`201 Created`)**: `StudentProfilePayload`.
+- **Error Responses**:
+  - `409 CONFLICT` if a student profile already exists (use `PUT` or `PATCH`).
+  - `404 NOT_FOUND` if `targetTrackId` does not exist in `career_tracks`.
+  - `422 VALIDATION_ERROR` on invalid fields or unknown keys.
+
+---
+
+### `PUT /api/v1/profile`
+Replaces all editable student profile fields and syncs dashboard summary fields (`name`, `academicStanding`, `major`, `targetTrackId`, `weeklyStudyHoursGoal`, and `readinessScore`).
+
+- **Request Body** (`StudentProfileUpdateRequest`, `extra="forbid"`):
+  Matches `StudentProfileUpdateInput` (`Omit<StudentProfileFormData, 'id'>`). Server-owned `id` must NOT be sent.
+- **Response (`200 OK`)**: Updated `StudentProfilePayload`.
+- **Error Responses**:
+  - `404 NOT_FOUND` if no profile exists yet or `targetTrackId` does not exist in `career_tracks`.
+  - `422 VALIDATION_ERROR` on invalid fields or unknown keys.
+
+---
+
+### `PATCH /api/v1/profile`
+Partially updates one or more student profile fields while preserving all omitted fields and syncing dashboard summary fields.
+
+- **Request Body** (`StudentProfilePatchRequest`, `extra="forbid"`):
+  Any non-empty subset of the 22 editable fields from `StudentProfileUpdateInput` (explicit `null` values and empty `{}` bodies are rejected with `422 VALIDATION_ERROR`).
+- **Response (`200 OK`)**: Updated `StudentProfilePayload`.
+- **Error Responses**:
+  - `404 NOT_FOUND` if no profile exists yet or `targetTrackId` does not exist in `career_tracks`.
+  - `422 VALIDATION_ERROR` on invalid values, `null` fields, empty `{}` body, or unknown keys.
+
+---
+
+## Profile Request Validation Rules
+
+All string fields are trimmed before persistence; tag arrays (`technicalSkills`, `preferredDomains`, `preferredRoles`, `preferredLocations`) collapse internal whitespace and deduplicate case-insensitively while preserving first casing.
+
+| Field | Required (POST/PUT) | Rules |
+| :--- | :--- | :--- |
+| `fullName` | Yes | String, 2–100 chars |
+| `email` | Yes | String, max 254 chars, matches `^[^\s@]+@[^\s@]+\.[^\s@]{2,}$` |
+| `location` | Yes | String, 2–120 chars |
+| `headline` | No (default `""`) | String, max 240 chars |
+| `githubUrl` | No (default `""`) | Empty `""` or valid `http://`/`https://` URL, max 500 chars, no whitespace |
+| `linkedinUrl` | No (default `""`) | Empty `""` or valid `http://`/`https://` URL, max 500 chars, no whitespace |
+| `portfolioUrl` | No (default `""`) | Empty `""` or valid `http://`/`https://` URL, max 500 chars, no whitespace |
+| `institution` | Yes | String, 2–140 chars |
+| `degree` | Yes | Enum: `B.S.`, `B.A.`, `B.Tech`, `B.E.`, `M.S.`, `M.Tech`, `Associate Degree`, `Certificate / Bootcamp` |
+| `major` | Yes | String, 2–120 chars |
+| `academicStanding` | Yes | Enum: `Freshman (1st Year)`, `Sophomore (2nd Year)`, `Junior (3rd Year)`, `Senior (4th Year)`, `Graduate Student`, `Recent Graduate` |
+| `graduationYear` | Yes | Strict integer (`2020 <= graduationYear <= 2035`) |
+| `gpa` | No (default `""`) | Empty `""` or decimal matching `^\d{1,2}(\.\d{1,2})?$` with `0.0 <= gpa <= 10.0` |
+| `technicalSkills` | Yes | `list[str]`, 1–30 items, non-blank, each max 40 chars |
+| `targetTrackId` | Yes | String, 1–64 chars, must reference existing `career_tracks.id` |
+| `preferredDomains` | Yes | `list[str]`, 1–20 items, non-blank, each max 80 chars |
+| `preferredRoles` | Yes | `list[str]`, 1–20 items, non-blank, each max 80 chars |
+| `opportunityType` | Yes | Enum: `Internship`, `Full-Time / New Grad`, `Co-op`, `Internship & Full-Time` |
+| `workMode` | Yes | Enum: `Remote`, `Hybrid`, `On-site`, `Flexible` |
+| `preferredLocations` | Yes | `list[str]`, 1–20 items, non-blank, each max 80 chars |
+| `availabilityWindow` | Yes | String, 2–120 chars |
+| `weeklyStudyHoursGoal` | Yes | Strict integer (`1 <= weeklyStudyHoursGoal <= 60`) |
+
+---
+
+## Frontend Integration Guide (`frontend/src/services/profileService.ts`)
+
+`ProfileServiceAdapter` already matches these exact contracts:
+
+```ts
+import { apiRequest } from './apiClient';
+import type { StudentProfilePayload, StudentProfileUpdateInput } from '../types/profile';
+
+export const liveProfileAdapter = {
+  loadLiveProfile: (signal?: AbortSignal) =>
+    apiRequest<StudentProfilePayload>('/api/v1/profile', { signal }),
+
+  saveLiveProfile: (profileUpdate: StudentProfileUpdateInput, signal?: AbortSignal) =>
+    apiRequest<StudentProfilePayload>('/api/v1/profile', {
+      method: 'PUT',
+      body: JSON.stringify(profileUpdate),
+      signal,
+    }),
+};
+```
+
+Notes for wiring live mode:
+1. `saveStudentProfile` already strips `id` before calling `saveLiveProfile(profileUpdate, signal)`, matching `PUT /api/v1/profile` (`extra="forbid"`).
+2. `useCareerTracks` already queries `GET /api/v1/tracks` automatically when `VITE_USE_SAMPLE_DATA=false` and `VITE_API_BASE_URL=http://127.0.0.1:8000`.
+3. `GET /api/v1/dashboard` reflects saved profile updates (`name`, `major`, `academicStanding`, `targetTrackId`, `weeklyStudyHoursGoal`, `readinessScore`) immediately after `PUT` or `PATCH /api/v1/profile`.

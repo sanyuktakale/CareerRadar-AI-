@@ -7,14 +7,58 @@ from .models import (
     OpportunityRecord,
     RoadmapMilestoneRecord,
     SkillMetricRecord,
+    StudentProfileDetailsRecord,
     StudentProfileRecord,
 )
+
+
+def _build_default_profile_details(profile_id: str) -> StudentProfileDetailsRecord:
+    return StudentProfileDetailsRecord(
+        profile_id=profile_id,
+        email="aarav.mehta@university.edu",
+        location="San Jose, CA",
+        headline="CS Junior building accessible React interfaces and practical AI student tools.",
+        github_url="https://github.com/aarav-mehta-demo",
+        linkedin_url="https://linkedin.com/in/aarav-mehta-demo",
+        portfolio_url="https://aaravmehta.example.dev",
+        institution="State University of Engineering",
+        degree="B.S.",
+        graduation_year=2027,
+        gpa="3.78",
+        technical_skills=[
+            "React",
+            "TypeScript",
+            "HTML & CSS",
+            "Git & GitHub",
+            "Python",
+        ],
+        preferred_domains=[
+            "Frontend & UI Engineering",
+            "Developer Tools & SaaS",
+            "EdTech & Learning Platforms",
+        ],
+        preferred_roles=[
+            "Frontend Software Engineer Intern",
+            "UI / Design Systems Intern",
+        ],
+        opportunity_type="Internship",
+        work_mode="Hybrid",
+        preferred_locations=["Remote", "San Francisco Bay Area", "New York, NY"],
+        availability_window="Summer 2027 (May – August)",
+    )
 
 
 def seed_baseline_data(db: Session) -> None:
     """Populate baseline CareerRadar records idempotently when the database is empty."""
     existing_track = db.scalar(select(CareerTrackRecord.id).limit(1))
     if existing_track is not None:
+        # Backfill extended profile details if upgrading an existing seeded database.
+        existing_profile = db.scalar(select(StudentProfileRecord).limit(1))
+        if existing_profile is not None:
+            existing_details = db.get(StudentProfileDetailsRecord, existing_profile.id)
+            if existing_details is None:
+                db.add(_build_default_profile_details(existing_profile.id))
+                db.commit()
         return
 
     tracks = [
@@ -39,12 +83,13 @@ def seed_baseline_data(db: Session) -> None:
         id="student-demo-01",
         name="Aarav Mehta",
         academic_standing="Junior (3rd Year)",
-        major="B.S. Computer Science",
+        major="Computer Science",
         target_track_id="frontend-eng",
         readiness_score=68,
         weekly_study_hours_goal=10,
         completed_weekly_hours=7,
     )
+    profile_details = _build_default_profile_details(profile.id)
 
     career_matches = [
         CareerMatchRecord(
@@ -346,6 +391,7 @@ def seed_baseline_data(db: Session) -> None:
 
     db.add_all(tracks)
     db.add(profile)
+    db.add(profile_details)
     db.add_all(career_matches)
     db.add_all(skills)
     db.add_all(roadmap)
