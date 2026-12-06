@@ -22,6 +22,9 @@ export function Footer() {
           <Link to="/dashboard" className="cr-navbar__link">
             Student Dashboard
           </Link>
+          <Link to="/profile" className="cr-navbar__link">
+            Student Profile
+          </Link>
         </div>
 
         <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>

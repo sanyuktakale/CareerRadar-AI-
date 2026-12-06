@@ -1,5 +1,6 @@
 import { Award, CheckCircle2, Compass, Target } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CareerMatchesPanel } from '../components/dashboard/CareerMatchesPanel';
 import { OpportunitiesPanel } from '../components/dashboard/OpportunitiesPanel';
 import { RoadmapPanel } from '../components/dashboard/RoadmapPanel';
@@ -8,7 +9,7 @@ import {
   DashboardLayout,
   type DashboardSectionKey,
 } from '../components/layout/DashboardLayout';
-import { Button } from '../components/ui/Button';
+import { Button, ButtonLink } from '../components/ui/Button';
 import { Card, CardBody } from '../components/ui/Card';
 import { DataModeBanner } from '../components/ui/DataModeBanner';
 import { ProgressBar } from '../components/ui/ProgressBar';
@@ -16,11 +17,41 @@ import { StatCard } from '../components/ui/StatCard';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { calculateTrackReadiness } from '../utils/readiness';
 
+const VALID_SECTIONS: DashboardSectionKey[] = [
+  'overview',
+  'matches',
+  'skills',
+  'roadmap',
+  'opportunities',
+];
+
 export function DashboardPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialSectionParam = searchParams.get('section') as DashboardSectionKey | null;
+  const initialSection: DashboardSectionKey =
+    initialSectionParam && VALID_SECTIONS.includes(initialSectionParam)
+      ? initialSectionParam
+      : 'overview';
+
   const { data, isLoading, error, refresh } = useDashboardData();
-  const [activeSection, setActiveSection] = useState<DashboardSectionKey>('overview');
+  const [activeSection, setActiveSection] = useState<DashboardSectionKey>(initialSection);
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
   const [completedOverrides, setCompletedOverrides] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (initialSectionParam && VALID_SECTIONS.includes(initialSectionParam)) {
+      setActiveSection(initialSectionParam);
+    }
+  }, [initialSectionParam]);
+
+  const handleSelectSection = (section: DashboardSectionKey) => {
+    if (section === 'profile') {
+      navigate('/profile');
+      return;
+    }
+    setActiveSection(section);
+  };
 
   useEffect(() => {
     if (data && !selectedTrackId) {
@@ -104,7 +135,7 @@ export function DashboardPage() {
   return (
     <DashboardLayout
       activeSection={activeSection}
-      onSelectSection={setActiveSection}
+      onSelectSection={handleSelectSection}
       studentName={data.profile.name}
       studentMeta={`${data.profile.academicStanding} · ${data.profile.major}`}
       dataSourceLabel={data.meta.label}
@@ -149,6 +180,9 @@ export function DashboardPage() {
                 </option>
               ))}
             </select>
+            <ButtonLink to="/profile" variant="secondary" size="sm">
+              Edit Profile
+            </ButtonLink>
           </div>
         </CardBody>
       </Card>

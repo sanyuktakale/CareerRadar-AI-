@@ -17,12 +17,14 @@ CareerRadar-AI-/
 │   ├── .env.example        # Backend environment template (SQLite default / PostgreSQL-ready)
 │   ├── README.md           # Backend setup, endpoints, and DB documentation
 │   └── requirements.txt
+├── docs/                   # Cross-team API contracts & integration specs
+│   └── STUDENT_PROFILE_API_REQUIREMENTS.md
 ├── frontend/               # React + Vite + TypeScript web application
 │   ├── src/
 │   │   ├── components/     # Reusable UI, layout, and dashboard components
 │   │   ├── data/           # Isolated sample data (strictly separated from API calls)
 │   │   ├── hooks/          # React hooks for dashboard state & data loading
-│   │   ├── pages/          # LandingPage (/) and Student Dashboard (/dashboard)
+│   │   ├── pages/          # LandingPage (/), Dashboard (/dashboard), and Profile (/profile)
 │   │   ├── services/       # Runtime config, HTTP client, and service boundaries
 │   │   ├── styles/         # CSS design tokens and responsive global styles
 │   │   ├── test/           # Vitest + React Testing Library automated tests
@@ -60,6 +62,7 @@ When connecting to the FastAPI backend (`backend/`):
 2. Copy `frontend/.env.example` to `frontend/.env.local`.
 3. Set `VITE_API_BASE_URL=http://127.0.0.1:8000` and `VITE_USE_SAMPLE_DATA=false`.
 4. Plug `apiRequest<DashboardDataPayload>('/api/v1/dashboard', { signal })` from `frontend/src/services/apiClient.ts` into `frontend/src/services/dashboardService.ts`.
+5. For the Student Profile module (`/profile`), local browser drafts are used until the backend endpoints documented in `docs/STUDENT_PROFILE_API_REQUIREMENTS.md` are implemented.
 
 ## Backend Setup & Commands
 
