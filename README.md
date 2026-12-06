@@ -32,8 +32,11 @@ CareerRadar-AI-/
 │   │   └── utils/          # Pure calculation helpers (e.g., track readiness)
 │   ├── .env.example        # Environment variable template (no hardcoded backend endpoints)
 │   └── package.json
+├── AGENTS.md               # Engineering guidelines & two-member workflow
+├── HANDOFF.md              # Cross-team frontend/backend handoff notes
 ├── LICENSE
-└── README.md
+├── README.md
+└── TASK_BOARD.md           # Shared task tracking board
 ```
 
 ## Frontend Setup & Commands

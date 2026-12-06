@@ -7,23 +7,37 @@ import { StudentProfileForm } from '../components/profile/StudentProfileForm';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody } from '../components/ui/Card';
 import { DataModeBanner } from '../components/ui/DataModeBanner';
-import { SAMPLE_DASHBOARD_DATA } from '../data/sampleDashboardData';
+import { useCareerTracks } from '../hooks/useCareerTracks';
 import { useStudentProfile } from '../hooks/useStudentProfile';
 
 export function ProfilePage() {
   const navigate = useNavigate();
   const {
     payload,
-    isLoading,
+    isLoading: isProfileLoading,
     isSaving,
-    error,
+    error: profileError,
     saveError,
     saveSuccessMessage,
-    refresh,
+    refresh: refreshProfile,
     saveProfile,
     resetProfile,
     clearFeedback,
   } = useStudentProfile();
+
+  const {
+    tracks,
+    isLoading: isTracksLoading,
+    error: tracksError,
+    refresh: refreshTracks,
+  } = useCareerTracks();
+
+  const isLoading = isProfileLoading || isTracksLoading;
+  const combinedError = profileError ?? tracksError;
+
+  const handleRefresh = async () => {
+    await Promise.all([refreshProfile(), refreshTracks()]);
+  };
 
   const handleSelectSection = (section: DashboardSectionKey) => {
     if (section === 'profile') {
@@ -44,17 +58,17 @@ export function ProfilePage() {
     );
   }
 
-  if (error || !payload) {
+  if (combinedError || !payload) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
         <Card style={{ maxWidth: 480 }}>
           <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h1 style={{ fontSize: '1.25rem' }}>Student Profile Unavailable</h1>
             <p style={{ color: 'var(--color-text-secondary)' }}>
-              {error ?? 'Could not load student profile data.'}
+              {combinedError ?? 'Could not load student profile data.'}
             </p>
             <div>
-              <Button onClick={() => void refresh()}>Retry</Button>
+              <Button onClick={() => void handleRefresh()}>Retry</Button>
             </div>
           </CardBody>
         </Card>
@@ -72,7 +86,7 @@ export function ProfilePage() {
     >
       <DataModeBanner
         meta={payload.meta}
-        onRefresh={() => void refresh()}
+        onRefresh={() => void handleRefresh()}
         isRefreshing={isLoading}
       />
 
@@ -100,7 +114,7 @@ export function ProfilePage() {
 
       <StudentProfileForm
         initialProfile={payload.profile}
-        tracks={SAMPLE_DASHBOARD_DATA.tracks}
+        tracks={tracks}
         isSaving={isSaving}
         saveError={saveError}
         saveSuccessMessage={saveSuccessMessage}

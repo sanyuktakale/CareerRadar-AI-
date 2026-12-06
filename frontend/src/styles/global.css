@@ -449,7 +449,7 @@ textarea {
   }
 
   .cr-hero__grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
 }
@@ -513,13 +513,13 @@ textarea {
 @media (max-width: 820px) {
   .cr-grid-3,
   .cr-grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 560px) {
   .cr-grid-4 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .cr-section {
@@ -592,6 +592,7 @@ textarea {
   position: sticky;
   top: 0;
   height: 100vh;
+  overflow-y: auto;
 }
 
 .cr-dash-nav {
@@ -733,7 +734,7 @@ textarea {
 
 @media (max-width: 1080px) {
   .cr-dash-grid-main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -820,7 +821,13 @@ textarea {
   color: var(--color-text);
   font-size: 0.9rem;
   font-weight: 500;
+  max-width: 100%;
   cursor: pointer;
+}
+
+.cr-field .cr-select {
+  width: 100%;
+  min-height: 42px;
 }
 
 /* Student Profile Layout & Form Controls */
@@ -833,19 +840,24 @@ textarea {
 
 .cr-profile-sidebar {
   position: sticky;
-  top: calc(var(--navbar-height) + 20px);
+  top: calc(var(--navbar-height) + 28px);
+  max-height: calc(100vh - var(--navbar-height) - 48px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 @media (max-width: 1080px) {
   .cr-profile-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .cr-profile-sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
@@ -853,6 +865,7 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .cr-form-grid {
@@ -863,7 +876,7 @@ textarea {
 
 @media (max-width: 720px) {
   .cr-form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -945,6 +958,7 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .cr-chip {
@@ -958,6 +972,9 @@ textarea {
   color: var(--color-text-secondary);
   font-size: 0.84rem;
   font-weight: 500;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: background-color var(--transition-fast), border-color var(--transition-fast),
     color var(--transition-fast);
@@ -986,12 +1003,20 @@ textarea {
   color: var(--color-primary);
   font-size: 0.84rem;
   font-weight: 600;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cr-tag > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cr-tag__remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 20px;
   height: 20px;
   border: none;

@@ -1,3 +1,9 @@
+import {
+  ACADEMIC_STANDING_OPTIONS,
+  DEGREE_OPTIONS,
+  OPPORTUNITY_TYPE_OPTIONS,
+  WORK_MODE_OPTIONS,
+} from '../data/sampleStudentProfile';
 import type {
   ProfileFieldName,
   ProfileValidationErrors,
@@ -5,9 +11,17 @@ import type {
 } from '../types/profile';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const STRICT_DECIMAL_GPA_PATTERN = /^\d{1,2}(\.\d{1,2})?$/;
 
 export const MIN_GRADUATION_YEAR = 2020;
 export const MAX_GRADUATION_YEAR = 2035;
+export const MAX_EMAIL_LENGTH = 254;
+export const MAX_URL_LENGTH = 500;
+export const MAX_AVAILABILITY_LENGTH = 120;
+export const MAX_TRACK_ID_LENGTH = 64;
+export const MAX_SKILL_LENGTH = 40;
+export const MAX_PREFERENCE_ITEM_LENGTH = 80;
+export const MAX_PREFERENCE_ITEMS_COUNT = 20;
 
 export function normalizeTag(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ');
@@ -25,6 +39,7 @@ export function addUniqueTag(existing: string[], candidate: string): string[] {
 export function isValidOptionalHttpUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed) return true;
+  if (trimmed.length > MAX_URL_LENGTH) return false;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'http:' || parsed.protocol === 'https:';
@@ -48,6 +63,8 @@ export function validateStudentProfile(
   const email = profile.email.trim();
   if (!email) {
     errors.email = 'Email address is required.';
+  } else if (email.length > MAX_EMAIL_LENGTH) {
+    errors.email = `Email address must be ${MAX_EMAIL_LENGTH} characters or fewer.`;
   } else if (!EMAIL_PATTERN.test(email)) {
     errors.email = 'Enter a valid email address (for example, name@university.edu).';
   }
@@ -63,15 +80,21 @@ export function validateStudentProfile(
     errors.headline = 'Bio / headline must be 240 characters or fewer.';
   }
 
-  if (!isValidOptionalHttpUrl(profile.githubUrl)) {
+  if (profile.githubUrl.trim().length > MAX_URL_LENGTH) {
+    errors.githubUrl = `GitHub URL must be ${MAX_URL_LENGTH} characters or fewer.`;
+  } else if (!isValidOptionalHttpUrl(profile.githubUrl)) {
     errors.githubUrl = 'GitHub URL must start with http:// or https://.';
   }
 
-  if (!isValidOptionalHttpUrl(profile.linkedinUrl)) {
+  if (profile.linkedinUrl.trim().length > MAX_URL_LENGTH) {
+    errors.linkedinUrl = `LinkedIn URL must be ${MAX_URL_LENGTH} characters or fewer.`;
+  } else if (!isValidOptionalHttpUrl(profile.linkedinUrl)) {
     errors.linkedinUrl = 'LinkedIn URL must start with http:// or https://.';
   }
 
-  if (!isValidOptionalHttpUrl(profile.portfolioUrl)) {
+  if (profile.portfolioUrl.trim().length > MAX_URL_LENGTH) {
+    errors.portfolioUrl = `Portfolio URL must be ${MAX_URL_LENGTH} characters or fewer.`;
+  } else if (!isValidOptionalHttpUrl(profile.portfolioUrl)) {
     errors.portfolioUrl = 'Portfolio URL must start with http:// or https://.';
   }
 
@@ -82,11 +105,19 @@ export function validateStudentProfile(
     errors.institution = 'Institution name must be 140 characters or fewer.';
   }
 
+  if (!DEGREE_OPTIONS.includes(profile.degree)) {
+    errors.degree = 'Select a valid degree option.';
+  }
+
   const major = profile.major.trim();
   if (major.length < 2) {
     errors.major = 'Major or field of study is required.';
   } else if (major.length > 120) {
     errors.major = 'Major must be 120 characters or fewer.';
+  }
+
+  if (!ACADEMIC_STANDING_OPTIONS.includes(profile.academicStanding)) {
+    errors.academicStanding = 'Select a valid academic standing.';
   }
 
   if (
@@ -99,9 +130,15 @@ export function validateStudentProfile(
 
   const trimmedGpa = profile.gpa.trim();
   if (trimmedGpa) {
-    const numericGpa = Number(trimmedGpa);
-    if (!Number.isFinite(numericGpa) || numericGpa < 0 || numericGpa > 10) {
-      errors.gpa = 'GPA must be a valid number between 0.0 and 10.0 (or leave blank).';
+    if (!STRICT_DECIMAL_GPA_PATTERN.test(trimmedGpa)) {
+      errors.gpa =
+        'GPA must be a decimal number between 0.0 and 10.0 with up to 2 decimal places (or leave blank).';
+    } else {
+      const numericGpa = Number(trimmedGpa);
+      if (!Number.isFinite(numericGpa) || numericGpa < 0 || numericGpa > 10) {
+        errors.gpa =
+          'GPA must be a decimal number between 0.0 and 10.0 with up to 2 decimal places (or leave blank).';
+      }
     }
   }
 
@@ -109,26 +146,68 @@ export function validateStudentProfile(
     errors.technicalSkills = 'Add at least 1 technical skill.';
   } else if (profile.technicalSkills.length > 30) {
     errors.technicalSkills = 'Please keep technical skills to 30 or fewer.';
+  } else if (
+    profile.technicalSkills.some((skill) => normalizeTag(skill).length > MAX_SKILL_LENGTH)
+  ) {
+    errors.technicalSkills = `Each technical skill must be ${MAX_SKILL_LENGTH} characters or fewer.`;
   }
 
-  if (!profile.targetTrackId.trim()) {
+  const targetTrackId = profile.targetTrackId.trim();
+  if (!targetTrackId) {
     errors.targetTrackId = 'Select a target career track.';
+  } else if (targetTrackId.length > MAX_TRACK_ID_LENGTH) {
+    errors.targetTrackId = `Target career track ID must be ${MAX_TRACK_ID_LENGTH} characters or fewer.`;
   }
 
   if (profile.preferredDomains.length === 0) {
     errors.preferredDomains = 'Select at least 1 preferred job domain.';
+  } else if (profile.preferredDomains.length > MAX_PREFERENCE_ITEMS_COUNT) {
+    errors.preferredDomains = `Please select ${MAX_PREFERENCE_ITEMS_COUNT} or fewer job domains.`;
+  } else if (
+    profile.preferredDomains.some(
+      (domain) => normalizeTag(domain).length > MAX_PREFERENCE_ITEM_LENGTH,
+    )
+  ) {
+    errors.preferredDomains = `Each job domain must be ${MAX_PREFERENCE_ITEM_LENGTH} characters or fewer.`;
   }
 
   if (profile.preferredRoles.length === 0) {
     errors.preferredRoles = 'Select or add at least 1 preferred role.';
+  } else if (profile.preferredRoles.length > MAX_PREFERENCE_ITEMS_COUNT) {
+    errors.preferredRoles = `Please keep preferred roles to ${MAX_PREFERENCE_ITEMS_COUNT} or fewer.`;
+  } else if (
+    profile.preferredRoles.some(
+      (role) => normalizeTag(role).length > MAX_PREFERENCE_ITEM_LENGTH,
+    )
+  ) {
+    errors.preferredRoles = `Each role title must be ${MAX_PREFERENCE_ITEM_LENGTH} characters or fewer.`;
+  }
+
+  if (!OPPORTUNITY_TYPE_OPTIONS.includes(profile.opportunityType)) {
+    errors.opportunityType = 'Select a valid opportunity type.';
+  }
+
+  if (!WORK_MODE_OPTIONS.includes(profile.workMode)) {
+    errors.workMode = 'Select a valid work mode preference.';
   }
 
   if (profile.preferredLocations.length === 0) {
     errors.preferredLocations = 'Add at least 1 preferred work location (for example, Remote).';
+  } else if (profile.preferredLocations.length > MAX_PREFERENCE_ITEMS_COUNT) {
+    errors.preferredLocations = `Please keep preferred locations to ${MAX_PREFERENCE_ITEMS_COUNT} or fewer.`;
+  } else if (
+    profile.preferredLocations.some(
+      (loc) => normalizeTag(loc).length > MAX_PREFERENCE_ITEM_LENGTH,
+    )
+  ) {
+    errors.preferredLocations = `Each work location must be ${MAX_PREFERENCE_ITEM_LENGTH} characters or fewer.`;
   }
 
-  if (profile.availabilityWindow.trim().length < 2) {
+  const availabilityWindow = profile.availabilityWindow.trim();
+  if (availabilityWindow.length < 2) {
     errors.availabilityWindow = 'Enter your availability window or start term.';
+  } else if (availabilityWindow.length > MAX_AVAILABILITY_LENGTH) {
+    errors.availabilityWindow = `Availability window must be ${MAX_AVAILABILITY_LENGTH} characters or fewer.`;
   }
 
   if (

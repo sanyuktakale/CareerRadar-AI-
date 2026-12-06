@@ -1,10 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { SAMPLE_STUDENT_PROFILE_PAYLOAD } from '../data/sampleStudentProfile';
 import { DashboardPage } from '../pages/DashboardPage';
+import { saveStudentProfile } from '../services/profileService';
 
 describe('DashboardPage', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
   it('computes track-aware readiness and updates live when switching tracks and toggling milestones', async () => {
     const user = userEvent.setup();
 
@@ -76,5 +81,33 @@ describe('DashboardPage', () => {
     expect(
       screen.queryByRole('heading', { name: /recommended career matches/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('displays synchronized student profile updates saved in Sample/Draft mode', async () => {
+    await saveStudentProfile({
+      ...SAMPLE_STUDENT_PROFILE_PAYLOAD.profile,
+      fullName: 'Sanyukta Kale',
+      major: 'Artificial Intelligence',
+      academicStanding: 'Senior (4th Year)',
+      targetTrackId: 'product-data',
+      weeklyStudyHoursGoal: 15,
+    });
+
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/welcome back, sanyukta kale/i)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/senior \(4th year\) · artificial intelligence/i)).toBeInTheDocument();
+    expect(screen.getByText(/sample weekly study log: 7 of 15 hours/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/target track/i)).toHaveValue('product-data');
+    expect(
+      screen.getByRole('heading', { name: /product analytics intern/i }),
+    ).toBeInTheDocument();
   });
 });
