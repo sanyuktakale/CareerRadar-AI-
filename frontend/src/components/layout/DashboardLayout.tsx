@@ -3,6 +3,7 @@ import {
   Briefcase,
   CheckSquare,
   Compass,
+  Globe,
   LayoutDashboard,
   Menu,
   SlidersHorizontal,
@@ -20,6 +21,7 @@ export type DashboardSectionKey =
   | 'skills'
   | 'roadmap'
   | 'opportunities'
+  | 'opportunity-board'
   | 'profile';
 
 interface DashboardLayoutProps {
@@ -41,6 +43,7 @@ const NAV_ITEMS: Array<{
   { key: 'skills', label: 'Skill Gaps', icon: SlidersHorizontal },
   { key: 'roadmap', label: 'Learning Roadmap', icon: CheckSquare },
   { key: 'opportunities', label: 'Opportunities', icon: Briefcase },
+  { key: 'opportunity-board', label: 'Opportunity Board', icon: Globe },
   { key: 'profile', label: 'Student Profile', icon: User },
 ];
 

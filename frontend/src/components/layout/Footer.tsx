@@ -22,6 +22,9 @@ export function Footer() {
           <Link to="/dashboard" className="cr-navbar__link">
             Student Dashboard
           </Link>
+          <Link to="/opportunities" className="cr-navbar__link">
+            Opportunities
+          </Link>
           <Link to="/profile" className="cr-navbar__link">
             Student Profile
           </Link>

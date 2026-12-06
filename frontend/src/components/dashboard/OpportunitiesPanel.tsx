@@ -1,6 +1,7 @@
 import { Briefcase } from 'lucide-react';
 import type { OpportunityItem } from '../../types/career';
 import { Badge, type BadgeTone } from '../ui/Badge';
+import { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
 interface OpportunitiesPanelProps {
@@ -26,7 +27,12 @@ export function OpportunitiesPanel({ opportunities }: OpportunitiesPanelProps) {
             Sample roles matched to your track with readiness fit indicators.
           </p>
         </div>
-        <Badge tone="neutral">{opportunities.length} tracked</Badge>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <Badge tone="neutral">{opportunities.length} tracked</Badge>
+          <ButtonLink to="/opportunities" variant="secondary" size="sm">
+            Open Opportunity Board
+          </ButtonLink>
+        </div>
       </CardHeader>
 
       <CardBody>

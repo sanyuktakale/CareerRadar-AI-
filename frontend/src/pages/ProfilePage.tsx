@@ -43,6 +43,10 @@ export function ProfilePage() {
     if (section === 'profile') {
       return;
     }
+    if (section === 'opportunity-board') {
+      navigate('/opportunities');
+      return;
+    }
     navigate(section === 'overview' ? '/dashboard' : `/dashboard?section=${section}`);
   };
 
