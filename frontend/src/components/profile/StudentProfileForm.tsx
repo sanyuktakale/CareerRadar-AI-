@@ -87,22 +87,21 @@ export function StudentProfileForm({
     value: StudentProfileFormData[K],
   ) => {
     onClearFeedback();
-    setForm((prev) => {
-      const next = { ...prev, [field]: value };
-      if (submittedOnce || errors[field]) {
-        const nextErrors = validateStudentProfile(next);
-        setErrors((prevErrors) => {
-          const updated = { ...prevErrors };
-          if (nextErrors[field]) {
-            updated[field] = nextErrors[field];
-          } else {
-            delete updated[field];
-          }
-          return updated;
-        });
-      }
-      return next;
-    });
+    const nextForm = { ...form, [field]: value };
+    setForm(nextForm);
+
+    if (submittedOnce || errors[field]) {
+      const nextErrors = validateStudentProfile(nextForm);
+      setErrors((prevErrors) => {
+        const updated = { ...prevErrors };
+        if (nextErrors[field]) {
+          updated[field] = nextErrors[field];
+        } else {
+          delete updated[field];
+        }
+        return updated;
+      });
+    }
   };
 
   const handleFieldBlur = (field: ProfileFieldName) => {
@@ -141,9 +140,10 @@ export function StudentProfileForm({
     item: string,
   ) => {
     const current = form[field];
-    const exists = current.includes(item);
+    const targetLower = item.toLowerCase();
+    const exists = current.some((entry) => entry.toLowerCase() === targetLower);
     const next = exists
-      ? current.filter((entry) => entry !== item)
+      ? current.filter((entry) => entry.toLowerCase() !== targetLower)
       : [...current, item];
     updateField(field, next);
   };
@@ -203,7 +203,10 @@ export function StudentProfileForm({
       ),
   );
   const customRoles = form.preferredRoles.filter(
-    (role) => !SUGGESTED_ROLES.includes(role),
+    (role) =>
+      !SUGGESTED_ROLES.some(
+        (suggested) => suggested.toLowerCase() === role.toLowerCase(),
+      ),
   );
 
   return (
@@ -465,9 +468,13 @@ export function StudentProfileForm({
                   </label>
                   <select
                     id="profile-degree"
-                    className="cr-select"
+                    className={`cr-select ${errors.degree ? 'cr-select--error' : ''}`.trim()}
                     value={form.degree}
                     onChange={(e) => updateField('degree', e.target.value as DegreeType)}
+                    onBlur={() => handleFieldBlur('degree')}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.degree)}
+                    aria-describedby={errors.degree ? 'profile-degree-error' : undefined}
                   >
                     {DEGREE_OPTIONS.map((degree) => (
                       <option key={degree} value={degree}>
@@ -475,6 +482,11 @@ export function StudentProfileForm({
                       </option>
                     ))}
                   </select>
+                  {errors.degree ? (
+                    <span id="profile-degree-error" className="cr-field__error" role="alert">
+                      {errors.degree}
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="cr-field">
@@ -505,10 +517,16 @@ export function StudentProfileForm({
                   </label>
                   <select
                     id="profile-standing"
-                    className="cr-select"
+                    className={`cr-select ${errors.academicStanding ? 'cr-select--error' : ''}`.trim()}
                     value={form.academicStanding}
                     onChange={(e) =>
                       updateField('academicStanding', e.target.value as AcademicStanding)
+                    }
+                    onBlur={() => handleFieldBlur('academicStanding')}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.academicStanding)}
+                    aria-describedby={
+                      errors.academicStanding ? 'profile-standing-error' : undefined
                     }
                   >
                     {ACADEMIC_STANDING_OPTIONS.map((standing) => (
@@ -517,6 +535,11 @@ export function StudentProfileForm({
                       </option>
                     ))}
                   </select>
+                  {errors.academicStanding ? (
+                    <span id="profile-standing-error" className="cr-field__error" role="alert">
+                      {errors.academicStanding}
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="cr-field">
@@ -692,15 +715,29 @@ export function StudentProfileForm({
                   className={`cr-select ${errors.targetTrackId ? 'cr-select--error' : ''}`.trim()}
                   value={form.targetTrackId}
                   onChange={(e) => updateField('targetTrackId', e.target.value)}
+                  onBlur={() => handleFieldBlur('targetTrackId')}
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.targetTrackId)}
+                  aria-describedby={
+                    errors.targetTrackId ? 'profile-target-track-error' : undefined
+                  }
                 >
-                  {tracks.map((track) => (
-                    <option key={track.id} value={track.id}>
-                      {track.label}
-                    </option>
-                  ))}
+                  {tracks.length === 0 ? (
+                    <option value="">No career tracks available</option>
+                  ) : (
+                    tracks.map((track) => (
+                      <option key={track.id} value={track.id}>
+                        {track.label}
+                      </option>
+                    ))
+                  )}
                 </select>
                 {errors.targetTrackId ? (
-                  <span className="cr-field__error" role="alert">
+                  <span
+                    id="profile-target-track-error"
+                    className="cr-field__error"
+                    role="alert"
+                  >
                     {errors.targetTrackId}
                   </span>
                 ) : null}
@@ -715,7 +752,9 @@ export function StudentProfileForm({
                 </legend>
                 <div className="cr-chip-list">
                   {JOB_DOMAIN_OPTIONS.map((domain) => {
-                    const selected = form.preferredDomains.includes(domain);
+                    const selected = form.preferredDomains.some(
+                      (entry) => entry.toLowerCase() === domain.toLowerCase(),
+                    );
                     return (
                       <button
                         key={domain}
@@ -750,7 +789,9 @@ export function StudentProfileForm({
                 </legend>
                 <div className="cr-chip-list" style={{ marginBottom: 12 }}>
                   {SUGGESTED_ROLES.map((role) => {
-                    const selected = form.preferredRoles.includes(role);
+                    const selected = form.preferredRoles.some(
+                      (entry) => entry.toLowerCase() === role.toLowerCase(),
+                    );
                     return (
                       <button
                         key={role}
@@ -836,10 +877,16 @@ export function StudentProfileForm({
                   </label>
                   <select
                     id="profile-opportunity-type"
-                    className="cr-select"
+                    className={`cr-select ${errors.opportunityType ? 'cr-select--error' : ''}`.trim()}
                     value={form.opportunityType}
                     onChange={(e) =>
                       updateField('opportunityType', e.target.value as OpportunityType)
+                    }
+                    onBlur={() => handleFieldBlur('opportunityType')}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.opportunityType)}
+                    aria-describedby={
+                      errors.opportunityType ? 'profile-opportunity-type-error' : undefined
                     }
                   >
                     {OPPORTUNITY_TYPE_OPTIONS.map((opt) => (
@@ -848,6 +895,15 @@ export function StudentProfileForm({
                       </option>
                     ))}
                   </select>
+                  {errors.opportunityType ? (
+                    <span
+                      id="profile-opportunity-type-error"
+                      className="cr-field__error"
+                      role="alert"
+                    >
+                      {errors.opportunityType}
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="cr-field">
@@ -856,11 +912,15 @@ export function StudentProfileForm({
                   </label>
                   <select
                     id="profile-work-mode"
-                    className="cr-select"
+                    className={`cr-select ${errors.workMode ? 'cr-select--error' : ''}`.trim()}
                     value={form.workMode}
                     onChange={(e) =>
                       updateField('workMode', e.target.value as WorkModePreference)
                     }
+                    onBlur={() => handleFieldBlur('workMode')}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.workMode)}
+                    aria-describedby={errors.workMode ? 'profile-work-mode-error' : undefined}
                   >
                     {WORK_MODE_OPTIONS.map((mode) => (
                       <option key={mode} value={mode}>
@@ -868,6 +928,11 @@ export function StudentProfileForm({
                       </option>
                     ))}
                   </select>
+                  {errors.workMode ? (
+                    <span id="profile-work-mode-error" className="cr-field__error" role="alert">
+                      {errors.workMode}
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="cr-field">

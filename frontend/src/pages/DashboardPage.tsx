@@ -1,5 +1,5 @@
 import { Award, CheckCircle2, Compass, Target } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CareerMatchesPanel } from '../components/dashboard/CareerMatchesPanel';
 import { OpportunitiesPanel } from '../components/dashboard/OpportunitiesPanel';
@@ -38,6 +38,7 @@ export function DashboardPage() {
   const [activeSection, setActiveSection] = useState<DashboardSectionKey>(initialSection);
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
   const [completedOverrides, setCompletedOverrides] = useState<Record<string, boolean>>({});
+  const lastSyncedProfileTrackRef = useRef<string>('');
 
   useEffect(() => {
     if (initialSectionParam && VALID_SECTIONS.includes(initialSectionParam)) {
@@ -54,8 +55,11 @@ export function DashboardPage() {
   };
 
   useEffect(() => {
-    if (data && !selectedTrackId) {
-      setSelectedTrackId(data.profile.targetTrackId);
+    if (!data) return;
+    const nextDefaultTrack = data.profile.targetTrackId;
+    if (!selectedTrackId || lastSyncedProfileTrackRef.current !== nextDefaultTrack) {
+      setSelectedTrackId(nextDefaultTrack);
+      lastSyncedProfileTrackRef.current = nextDefaultTrack;
     }
   }, [data, selectedTrackId]);
 

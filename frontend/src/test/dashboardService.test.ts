@@ -1,14 +1,78 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_DASHBOARD_DATA } from '../data/sampleDashboardData';
+import { SAMPLE_STUDENT_PROFILE_PAYLOAD } from '../data/sampleStudentProfile';
 import { apiRequest, ApiClientError } from '../services/apiClient';
-import { fetchStudentDashboardData } from '../services/dashboardService';
+import * as configModule from '../services/config';
+import {
+  fetchCareerTracks,
+  fetchStudentDashboardData,
+} from '../services/dashboardService';
+import { saveStudentProfile } from '../services/profileService';
 
 describe('frontend service layer', () => {
-  it('returns isolated sample dashboard data by default', async () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  it('returns isolated sample dashboard data by default and syncs saved local profile', async () => {
     const payload = await fetchStudentDashboardData();
     expect(payload.meta.source).toBe('sample');
     expect(payload.tracks.length).toBeGreaterThanOrEqual(3);
     expect(payload.careerMatches.length).toBeGreaterThan(0);
+
+    await saveStudentProfile({
+      ...SAMPLE_STUDENT_PROFILE_PAYLOAD.profile,
+      fullName: 'Sanyukta Kale',
+      major: 'Data Engineering',
+      academicStanding: 'Senior (4th Year)',
+      targetTrackId: 'product-data',
+      weeklyStudyHoursGoal: 14,
+    });
+
+    const synced = await fetchStudentDashboardData();
+    expect(synced.profile.name).toBe('Sanyukta Kale');
+    expect(synced.profile.major).toBe('Data Engineering');
+    expect(synced.profile.academicStanding).toBe('Senior (4th Year)');
+    expect(synced.profile.targetTrackId).toBe('product-data');
+    expect(synced.profile.weeklyStudyHoursGoal).toBe(14);
+    expect(synced.profile.readinessScore).toBe(77);
+  });
+
+  it('loads tracks dynamically in sample mode and via live adapter/API in live mode', async () => {
+    const sampleTracks = await fetchCareerTracks();
+    expect(sampleTracks).toHaveLength(3);
+
+    const controller = new AbortController();
+    const loadLiveTracks = vi.fn().mockResolvedValue([
+      { id: 'custom-track', label: 'Custom Track' },
+    ]);
+    const customTracks = await fetchCareerTracks({
+      signal: controller.signal,
+      loadLiveTracks,
+    });
+    expect(loadLiveTracks).toHaveBeenCalledWith(controller.signal);
+    expect(customTracks[0].id).toBe('custom-track');
+
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: 'http://127.0.0.1:8000',
+      useSampleData: false,
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify([{ id: 'frontend-eng', label: 'Frontend Engineering' }]), {
+        status: 200,
+      }),
+    );
+    globalThis.fetch = fetchMock;
+
+    const liveTracks = await fetchCareerTracks();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:8000/api/v1/tracks');
+    expect(liveTracks[0].id).toBe('frontend-eng');
   });
 
   it('forwards AbortSignal to custom live adapter and rejects pre-aborted signals', async () => {

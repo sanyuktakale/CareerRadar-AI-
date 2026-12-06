@@ -59,7 +59,7 @@ To support full persistence for the frontend **Student Profile** module (`fronte
 ### B. Update / Save Student Profile
 - **Method & Path**: `PUT /api/v1/profile` (or `PATCH /api/v1/profile` for partial updates)
 - **Request Body (`application/json`, `extra="forbid"`)**:
-  Same `profile` object fields (excluding server-owned `id` if inferred from current student/auth context).
+  Same `profile` object fields **excluding server-owned `id`** (`StudentProfileUpdateInput = Omit<StudentProfileFormData, 'id'>`). The frontend `ProfileServiceAdapter.saveLiveProfile` omits `id` from the request payload by default.
 - **Response (`200 OK`)**: Updated `StudentProfilePayload` matching `GET /api/v1/profile`.
 - **Error Responses**:
   - `422 Unprocessable Content` (`VALIDATION_ERROR`) using existing `{"error": {"code", "message", "details"}}` envelope.
@@ -70,23 +70,23 @@ To support full persistence for the frontend **Student Profile** module (`fronte
 ## 2. Backend Validation Rules Expected
 
 - `fullName`: required, 2–100 chars
-- `email`: required, valid email (`EmailStr` or regex)
+- `email`: required, valid email (`EmailStr` or regex), max 254 chars
 - `location`: required, 2–120 chars
 - `headline`: optional, max 240 chars
-- `githubUrl`, `linkedinUrl`, `portfolioUrl`: optional; if non-empty, valid `http://` or `https://` URL
+- `githubUrl`, `linkedinUrl`, `portfolioUrl`: optional; if non-empty, valid `http://` or `https://` URL, max 500 chars
 - `institution`: required, 2–140 chars
 - `degree`: required (`B.S.`, `B.A.`, `B.Tech`, `B.E.`, `M.S.`, `M.Tech`, `Associate Degree`, `Certificate / Bootcamp`)
 - `major`: required, 2–120 chars
 - `academicStanding`: required (`Freshman (1st Year)`, `Sophomore (2nd Year)`, `Junior (3rd Year)`, `Senior (4th Year)`, `Graduate Student`, `Recent Graduate`)
 - `graduationYear`: required integer, `2020 <= graduationYear <= 2035`
-- `gpa`: optional string/number (`0.0 <= gpa <= 10.0` when provided)
-- `technicalSkills`: non-empty `list[str]` (1–30 items)
-- `targetTrackId`: required, must reference an existing `career_tracks.id`
-- `preferredDomains`: non-empty `list[str]`
-- `preferredRoles`: non-empty `list[str]`
+- `gpa`: optional decimal string (`^\d{1,2}(\.\d{1,2})?$`, `0.0 <= gpa <= 10.0` when provided)
+- `technicalSkills`: non-empty `list[str]` (1–30 items, each max 40 chars)
+- `targetTrackId`: required (1–64 chars), must reference an existing `career_tracks.id`
+- `preferredDomains`: non-empty `list[str]` (1–20 items, each max 80 chars)
+- `preferredRoles`: non-empty `list[str]` (1–20 items, each max 80 chars)
 - `opportunityType`: `Internship` | `Full-Time / New Grad` | `Co-op` | `Internship & Full-Time`
 - `workMode`: `Remote` | `Hybrid` | `On-site` | `Flexible`
-- `preferredLocations`: non-empty `list[str]`
+- `preferredLocations`: non-empty `list[str]` (1–20 items, each max 80 chars)
 - `availabilityWindow`: required, 2–120 chars
 - `weeklyStudyHoursGoal`: integer `1 <= weeklyStudyHoursGoal <= 60`
 

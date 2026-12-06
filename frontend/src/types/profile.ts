@@ -59,6 +59,8 @@ export interface StudentProfileFormData {
   weeklyStudyHoursGoal: number;
 }
 
+export type StudentProfileUpdateInput = Omit<StudentProfileFormData, 'id'>;
+
 export interface StudentProfilePayload {
   meta: DataSourceMeta;
   profile: StudentProfileFormData;
