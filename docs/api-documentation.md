@@ -228,3 +228,124 @@ Notes for wiring live mode:
 1. `saveStudentProfile` already strips `id` before calling `saveLiveProfile(profileUpdate, signal)`, matching `PUT /api/v1/profile` (`extra="forbid"`).
 2. `useCareerTracks` already queries `GET /api/v1/tracks` automatically when `VITE_USE_SAMPLE_DATA=false` and `VITE_API_BASE_URL=http://127.0.0.1:8000`.
 3. `GET /api/v1/dashboard` reflects saved profile updates (`name`, `major`, `academicStanding`, `targetTrackId`, `weeklyStudyHoursGoal`, `readinessScore`) immediately after `PUT` or `PATCH /api/v1/profile`.
+
+---
+
+## Opportunity Search API
+
+Persisted across `opportunities` (`OpportunityRecord`, shared with `GET /api/v1/dashboard`) and `opportunity_details` (`OpportunityDetailsRecord`). Aligned with `frontend/src/types/opportunity.ts` (`OpportunityFeedPayload`) and `docs/OPPORTUNITY_DASHBOARD_API_REQUIREMENTS.md`.
+
+> **Sample vs. Live Data Integrity:** Seeded starter listings are marked `isSample: true`, `sourceType: "sample"`, `verificationStatus: "Pending Verification"`, and `meta.source: "sample"` until external provider credentials and live verification jobs are connected.
+
+### `GET /api/v1/opportunities`
+Searches, filters, deduplicates, sorts, and paginates persisted job and internship opportunities.
+
+#### Query Parameters (all optional)
+
+| Parameter | Type | Rules / Allowed Values | Description |
+| :--- | :--- | :--- | :--- |
+| `q` | `string` | max 120 chars | Case-insensitive keyword search across `title`, `companyName`, `location`, `domain`, `eligibility`, `summary`, `sourceName`, and `requiredSkills` |
+| `trackId` | `string` | `^[a-z0-9-]+$`, 1–64 chars | Filter by career track slug (`404 NOT_FOUND` if unknown track) |
+| `domain` | `string` | max 80 chars | Case-insensitive match on `domain` |
+| `role` | `string` | max 120 chars | Case-insensitive match on `title` and `summary` |
+| `skill` | `string` | max 120 chars | Single skill or comma-separated skills (e.g. `React,TypeScript`) matched against `requiredSkills` |
+| `location` | `string` | max 120 chars | Case-insensitive match on `location` |
+| `workMode` | `string` | `Remote` \| `Hybrid` \| `On-site` | Filter by workplace arrangement |
+| `opportunityType` | `string` | `Internship` \| `Full-Time` \| `Co-op` \| `Apprenticeship` | Filter by role category |
+| `compensationType` | `string` | `paid` \| `unpaid` | Filter by paid (`isPaid === true`) vs. unpaid (`isPaid === false`) preference |
+| `duration` | `string` | max 80 chars | Case-insensitive match on `duration` (e.g. `12 weeks`, `6 months`) |
+| `company` | `string` | max 120 chars | Case-insensitive match on `companyName` |
+| `verificationStatus` | `string` | `Verified` \| `Official Source` \| `Pending Verification` | Filter by verification status |
+| `page` | `integer` | `1 <= page <= 1000` (default `1`) | 1-indexed page number |
+| `pageSize` | `integer` | `1 <= pageSize <= 50` (default `12`) | Number of items per page |
+| `sortBy` | `string` | `relevance` \| `readinessFit` \| `deadline` \| `recent` (default `relevance`) | Sort criterion |
+| `sortOrder` | `string` | `asc` \| `desc` (default `desc`) | Sort direction |
+
+#### Example Request
+
+```text
+GET /api/v1/opportunities?trackId=frontend-eng&workMode=Remote&compensationType=paid&sortBy=readinessFit&sortOrder=desc&page=1&pageSize=12
+```
+
+#### Response Body (`200 OK`) — `OpportunityFeedPayload`
+
+```json
+{
+  "meta": {
+    "source": "sample",
+    "label": "Sample Opportunity Catalog",
+    "note": "Serving database-backed starter sample listings. Live external job feeds are not connected yet; listings remain Pending Verification until verified.",
+    "lastUpdated": "2026-12-06T12:00:00Z"
+  },
+  "opportunities": [
+    {
+      "id": "opp-1",
+      "trackId": "frontend-eng",
+      "title": "Frontend Engineering Intern (Summer)",
+      "companyName": "Northstar Cloud",
+      "location": "Remote / Hybrid",
+      "workMode": "Remote",
+      "opportunityType": "Internship",
+      "compensation": "$38 / hr",
+      "duration": "12 weeks",
+      "eligibility": "BS/MS CS or related major, graduating 2026–2028",
+      "applicationDeadline": "2027-02-15",
+      "sourceName": "Northstar Cloud Sample Catalog",
+      "verificationStatus": "Pending Verification",
+      "applicationUrl": "https://example.com/jobs/northstar-frontend-intern",
+      "readinessFit": 86,
+      "summary": "Build accessible React and TypeScript interfaces, reusable design tokens, and component tests.",
+      "responsibilities": [
+        "Build responsive dashboard views in React and TypeScript.",
+        "Write component and integration tests using Vitest."
+      ],
+      "requiredSkills": ["React", "TypeScript", "CSS", "Vitest"],
+      "domain": "Developer Tools & SaaS",
+      "isPaid": true,
+      "isSample": true,
+      "lastCheckedAt": "2026-12-06T12:00:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 12,
+    "totalItems": 1,
+    "totalPages": 1
+  }
+}
+```
+
+#### Error Responses
+- `404 NOT_FOUND` if `trackId` does not exist in `career_tracks`.
+- `422 VALIDATION_ERROR` on invalid query parameter bounds, enum values, or `trackId` format.
+
+---
+
+### `GET /api/v1/opportunities/{opportunity_id}`
+Retrieves full details (`OpportunityDetailSchema`) for a single persisted opportunity.
+
+- **Path Parameter**: `opportunity_id` (`^[a-z0-9-]+$`, 1–64 chars)
+- **Response (`200 OK`)**: Single `OpportunityDetailSchema` object.
+- **Error Responses**:
+  - `404 NOT_FOUND` if `opportunity_id` does not exist.
+  - `422 VALIDATION_ERROR` if `opportunity_id` fails slug pattern validation.
+
+---
+
+## Frontend Integration Guide (`frontend/src/services/opportunityService.ts`)
+
+`OpportunityServiceAdapter` and `buildOpportunityQueryString` already match `GET /api/v1/opportunities`:
+
+```ts
+import { apiRequest } from './apiClient';
+import { buildOpportunityQueryString } from './opportunityService';
+import type { OpportunityFeedPayload, OpportunityQueryParams } from '../types/opportunity';
+
+export const liveOpportunityAdapter = {
+  loadLiveOpportunities: (signal?: AbortSignal, params?: OpportunityQueryParams) =>
+    apiRequest<OpportunityFeedPayload>(
+      `/api/v1/opportunities${buildOpportunityQueryString(params)}`,
+      { signal },
+    ),
+};
+```
