@@ -1,10 +1,13 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { OpportunitiesPage } from '../pages/OpportunitiesPage';
 import type { CareerTrackOption } from '../types/career';
-import type { OpportunityFeedPayload } from '../types/opportunity';
+import type {
+  OpportunityFeedPayload,
+  OpportunityQueryParams,
+} from '../types/opportunity';
 
 const MOCK_FEED: OpportunityFeedPayload = {
   meta: {
@@ -404,5 +407,203 @@ describe('OpportunitiesPage', () => {
       'page',
     );
     expect(screen.getByRole('button', { name: /^previous$/i })).toBeDisabled();
+  });
+
+  it('triggers fresh API requests for server-side pagination and filters, updates range, and avoids duplicate calls', async () => {
+    const user = userEvent.setup();
+
+    const page1Payload: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'Live FastAPI Feed',
+        note: 'Server-paginated results',
+        lastUpdated: '2026-12-06',
+      },
+      opportunities: [MOCK_FEED.opportunities[0], MOCK_FEED.opportunities[1]],
+      pagination: { page: 1, pageSize: 2, totalItems: 3, totalPages: 2 },
+    };
+
+    const page2Payload: OpportunityFeedPayload = {
+      ...page1Payload,
+      opportunities: [MOCK_FEED.opportunities[2]],
+      pagination: { page: 2, pageSize: 2, totalItems: 3, totalPages: 2 },
+    };
+
+    const filteredRemotePayload: OpportunityFeedPayload = {
+      ...page1Payload,
+      opportunities: [MOCK_FEED.opportunities[1]],
+      pagination: { page: 1, pageSize: 2, totalItems: 1, totalPages: 1 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn<(signal?: AbortSignal, params?: OpportunityQueryParams) => Promise<OpportunityFeedPayload>>()
+      .mockResolvedValueOnce(page1Payload)
+      .mockResolvedValueOnce(page2Payload)
+      .mockResolvedValueOnce(filteredRemotePayload)
+      .mockResolvedValueOnce(page1Payload);
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={2} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Initial mount made exactly 1 call (no duplicate fetch after detecting server pagination)
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–2 of 3 opportunities'),
+    ).toBeInTheDocument();
+
+    // Clicking already active Page 1 triggers no extra API call
+    await user.click(screen.getByRole('button', { name: 'Page 1' }));
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+
+    // Clicking Page 2 triggers a fresh API fetch and renders Page 2 cards + range
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /product analytics co-op/i }),
+      ).toBeInTheDocument();
+    });
+
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(2);
+    expect(loadLiveOpportunities.mock.calls[1][1]).toEqual({
+      page: 2,
+      pageSize: 2,
+    });
+    expect(
+      screen.queryByRole('heading', { name: /frontend engineer intern/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 3–3 of 3 opportunities'),
+    ).toBeInTheDocument();
+
+    // Applying Work Mode filter while on Page 2 resets page to 1 and triggers API fetch
+    await user.selectOptions(screen.getByLabelText(/work mode/i), 'Remote');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /backend & ai engineer/i }),
+      ).toBeInTheDocument();
+    });
+
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(3);
+    expect(loadLiveOpportunities.mock.calls[2][1]).toEqual({
+      workMode: 'Remote',
+      page: 1,
+      pageSize: 2,
+    });
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
+
+    // Resetting filters keeps server pagination active and fetches unfiltered Page 1
+    await user.click(screen.getByRole('button', { name: /reset filters/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(4);
+    expect(loadLiveOpportunities.mock.calls[3][1]).toEqual({
+      page: 1,
+      pageSize: 2,
+    });
+  });
+
+  it('prevents stale server-pagination responses from overwriting newer filter/page results', async () => {
+    const user = userEvent.setup();
+
+    const page1Payload: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'Live FastAPI Feed',
+        note: 'Server-paginated results',
+        lastUpdated: '2026-12-06',
+      },
+      opportunities: [MOCK_FEED.opportunities[0], MOCK_FEED.opportunities[1]],
+      pagination: { page: 1, pageSize: 2, totalItems: 3, totalPages: 2 },
+    };
+
+    const stalePage2Payload: OpportunityFeedPayload = {
+      ...page1Payload,
+      opportunities: [MOCK_FEED.opportunities[2]],
+      pagination: { page: 2, pageSize: 2, totalItems: 3, totalPages: 2 },
+    };
+
+    const newerFilterPayload: OpportunityFeedPayload = {
+      ...page1Payload,
+      opportunities: [MOCK_FEED.opportunities[0]],
+      pagination: { page: 1, pageSize: 2, totalItems: 1, totalPages: 1 },
+    };
+
+    let resolveSlowPage2!: (value: OpportunityFeedPayload) => void;
+    let slowPage2Signal: AbortSignal | undefined;
+
+    const loadLiveOpportunities = vi
+      .fn<(signal?: AbortSignal, params?: OpportunityQueryParams) => Promise<OpportunityFeedPayload>>()
+      .mockResolvedValueOnce(page1Payload)
+      .mockImplementationOnce(
+        (signal) =>
+          new Promise<OpportunityFeedPayload>((resolve) => {
+            slowPage2Signal = signal;
+            resolveSlowPage2 = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(newerFilterPayload);
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={2} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Trigger slow Page 2 fetch
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(2);
+
+    // Before Page 2 finishes, user switches Work Mode filter -> aborts Page 2 and triggers newer request
+    await user.selectOptions(screen.getByLabelText(/work mode/i), 'Hybrid');
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(3);
+    });
+    expect(slowPage2Signal?.aborted).toBe(true);
+    expect(
+      screen.getByRole('heading', { name: /frontend engineer intern/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
+
+    // Even if stale Page 2 promise resolves late, newer filtered results remain displayed
+    await act(async () => {
+      resolveSlowPage2(stalePage2Payload);
+    });
+
+    expect(
+      screen.getByRole('heading', { name: /frontend engineer intern/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: /product analytics co-op/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
   });
 });

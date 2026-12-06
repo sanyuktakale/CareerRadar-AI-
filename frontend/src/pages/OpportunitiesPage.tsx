@@ -28,6 +28,7 @@ import type { OpportunityServiceAdapter } from '../services/opportunityService';
 import type {
   OpportunityDetailItem,
   OpportunityJobType,
+  OpportunityQueryParams,
   OpportunityVerificationStatus,
   OpportunityWorkMode,
 } from '../types/opportunity';
@@ -56,17 +57,119 @@ const VERIFICATION_OPTIONS: OpportunityVerificationStatus[] = [
 export function OpportunitiesPage({
   adapter,
   tracksAdapter,
-  pageSize = DEFAULT_PAGE_SIZE,
+  pageSize,
 }: OpportunitiesPageProps) {
   const navigate = useNavigate();
-  const safePageSize = Math.max(1, pageSize);
+
+  const [searchQuery, setSearchQuery] = useState<string>(
+    () => adapter?.params?.q ?? '',
+  );
+  const [selectedTrack, setSelectedTrack] = useState<string>(
+    () => adapter?.params?.trackId ?? 'all',
+  );
+  const [selectedWorkMode, setSelectedWorkMode] = useState<string>(
+    () => adapter?.params?.workMode ?? 'all',
+  );
+  const [selectedJobType, setSelectedJobType] = useState<string>(
+    () => adapter?.params?.opportunityType ?? 'all',
+  );
+  const [selectedVerification, setSelectedVerification] = useState<string>(
+    () => adapter?.params?.verificationStatus ?? 'all',
+  );
+  const [currentPage, setCurrentPage] = useState<number>(() =>
+    Math.max(1, Math.floor(adapter?.params?.page ?? 1)),
+  );
+  const [serverQueryActive, setServerQueryActive] = useState<boolean>(
+    Boolean(adapter?.params),
+  );
+  const serverPageSizeRef = useRef<number | undefined>(adapter?.params?.pageSize);
+
+  const [selectedOpportunity, setSelectedOpportunity] =
+    useState<OpportunityDetailItem | null>(null);
+  const modalTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const resolvedPageSize = useMemo(() => {
+    if (pageSize !== undefined) {
+      return Math.max(1, Math.floor(pageSize));
+    }
+    if (serverPageSizeRef.current !== undefined) {
+      return Math.max(1, Math.floor(serverPageSizeRef.current));
+    }
+    return DEFAULT_PAGE_SIZE;
+  }, [pageSize]);
+
+  const queryParams = useMemo<OpportunityQueryParams | undefined>(() => {
+    if (!serverQueryActive) {
+      return adapter?.params;
+    }
+
+    const params: OpportunityQueryParams = {
+      ...adapter?.params,
+      page: currentPage,
+      pageSize: resolvedPageSize,
+    };
+
+    const trimmedSearch = searchQuery.trim();
+    if (trimmedSearch) {
+      params.q = trimmedSearch;
+    } else {
+      delete params.q;
+    }
+
+    if (selectedTrack !== 'all') {
+      params.trackId = selectedTrack;
+    } else {
+      delete params.trackId;
+    }
+
+    if (selectedWorkMode !== 'all') {
+      params.workMode = selectedWorkMode as OpportunityWorkMode;
+    } else {
+      delete params.workMode;
+    }
+
+    if (selectedJobType !== 'all') {
+      params.opportunityType = selectedJobType as OpportunityJobType;
+    } else {
+      delete params.opportunityType;
+    }
+
+    if (selectedVerification !== 'all') {
+      params.verificationStatus =
+        selectedVerification as OpportunityVerificationStatus;
+    } else {
+      delete params.verificationStatus;
+    }
+
+    return params;
+  }, [
+    adapter?.params,
+    serverQueryActive,
+    currentPage,
+    resolvedPageSize,
+    searchQuery,
+    selectedTrack,
+    selectedWorkMode,
+    selectedJobType,
+    selectedVerification,
+  ]);
+
+  const effectiveAdapter = useMemo<OpportunityServiceAdapter | undefined>(() => {
+    if (!adapter && queryParams === undefined) {
+      return undefined;
+    }
+    return {
+      ...adapter,
+      ...(queryParams !== undefined ? { params: queryParams } : {}),
+    };
+  }, [adapter, queryParams]);
 
   const {
     payload,
     isLoading: isOpportunitiesLoading,
     error: opportunitiesError,
     refresh: refreshOpportunities,
-  } = useOpportunities(adapter);
+  } = useOpportunities(effectiveAdapter);
 
   const {
     tracks,
@@ -74,17 +177,6 @@ export function OpportunitiesPage({
     error: tracksError,
     refresh: refreshTracks,
   } = useCareerTracks(tracksAdapter);
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTrack, setSelectedTrack] = useState<string>('all');
-  const [selectedWorkMode, setSelectedWorkMode] = useState<string>('all');
-  const [selectedJobType, setSelectedJobType] = useState<string>('all');
-  const [selectedVerification, setSelectedVerification] = useState<string>('all');
-  const [currentPage, setCurrentPage] = useState<number>(1);
-
-  const [selectedOpportunity, setSelectedOpportunity] =
-    useState<OpportunityDetailItem | null>(null);
-  const modalTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const trackLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -95,8 +187,25 @@ export function OpportunitiesPage({
   }, [tracks]);
 
   const allOpportunities = payload?.opportunities ?? [];
+  const serverPagination = payload?.pagination;
+  const usesServerPagination = Boolean(
+    serverQueryActive ||
+      (serverPagination && serverPagination.totalItems > allOpportunities.length),
+  );
+
+  if (
+    usesServerPagination &&
+    serverPagination?.pageSize &&
+    serverPagination.pageSize > 0
+  ) {
+    serverPageSizeRef.current = serverPagination.pageSize;
+  }
 
   const filteredOpportunities = useMemo(() => {
+    if (usesServerPagination) {
+      return allOpportunities;
+    }
+
     const query = searchQuery.trim().toLowerCase();
 
     return allOpportunities.filter((item) => {
@@ -135,6 +244,7 @@ export function OpportunitiesPage({
       return haystack.includes(query);
     });
   }, [
+    usesServerPagination,
     allOpportunities,
     searchQuery,
     selectedTrack,
@@ -150,28 +260,27 @@ export function OpportunitiesPage({
     selectedJobType !== 'all' ||
     selectedVerification !== 'all';
 
-  const serverPagination = payload?.pagination;
-  const usesServerPagination = Boolean(
-    serverPagination &&
-      !hasActiveFilters &&
-      serverPagination.totalItems > allOpportunities.length,
-  );
-
   const totalMatchingCount = usesServerPagination
-    ? serverPagination!.totalItems
+    ? (serverPagination?.totalItems ?? allOpportunities.length)
     : filteredOpportunities.length;
 
   const totalPages = Math.max(
     1,
     usesServerPagination
-      ? serverPagination!.totalPages
-      : Math.ceil(filteredOpportunities.length / safePageSize),
+      ? (serverPagination?.totalPages ??
+          Math.ceil(totalMatchingCount / resolvedPageSize))
+      : Math.ceil(filteredOpportunities.length / resolvedPageSize),
   );
-  const effectivePage = Math.max(1, Math.min(currentPage, totalPages));
-  const startIndex = (effectivePage - 1) * safePageSize;
+  const effectivePage = usesServerPagination
+    ? Math.max(
+        1,
+        Math.min(serverQueryActive ? currentPage : (serverPagination?.page ?? currentPage), totalPages),
+      )
+    : Math.max(1, Math.min(currentPage, totalPages));
+  const startIndex = (effectivePage - 1) * resolvedPageSize;
   const paginatedOpportunities = usesServerPagination
-    ? filteredOpportunities
-    : filteredOpportunities.slice(startIndex, startIndex + safePageSize);
+    ? allOpportunities
+    : filteredOpportunities.slice(startIndex, startIndex + resolvedPageSize);
 
   const summaryStats = useMemo(() => {
     const totalCount =
@@ -217,6 +326,24 @@ export function OpportunitiesPage({
     await Promise.all([refreshOpportunities(), refreshTracks()]);
   };
 
+  const activateServerQueryOnFilterChange = () => {
+    if (usesServerPagination) {
+      setServerQueryActive(true);
+    }
+    setCurrentPage(1);
+  };
+
+  const handlePageSelect = (targetPage: number) => {
+    const clampedPage = Math.max(1, Math.min(totalPages, targetPage));
+    if (clampedPage === effectivePage) {
+      return;
+    }
+    if (usesServerPagination) {
+      setServerQueryActive(true);
+    }
+    setCurrentPage(clampedPage);
+  };
+
   const resetAllFilters = () => {
     setSearchQuery('');
     setSelectedTrack('all');
@@ -224,6 +351,9 @@ export function OpportunitiesPage({
     setSelectedJobType('all');
     setSelectedVerification('all');
     setCurrentPage(1);
+    if (usesServerPagination) {
+      setServerQueryActive(true);
+    }
   };
 
   const handleOpenDetails = (
@@ -290,13 +420,20 @@ export function OpportunitiesPage({
     );
   }
 
-  const displayStartIndex = usesServerPagination
-    ? (serverPagination!.page - 1) * serverPagination!.pageSize
-    : startIndex;
-  const rangeStart = totalMatchingCount === 0 ? 0 : displayStartIndex + 1;
+  const activeResponsePage = usesServerPagination
+    ? Math.max(1, Math.min(serverPagination?.page ?? effectivePage, totalPages))
+    : effectivePage;
+  const activeResponsePageSize = usesServerPagination
+    ? (serverPagination?.pageSize ?? resolvedPageSize)
+    : resolvedPageSize;
+  const displayStartIndex = (activeResponsePage - 1) * activeResponsePageSize;
+  const rangeStart =
+    totalMatchingCount === 0 || allOpportunities.length === 0
+      ? 0
+      : displayStartIndex + 1;
   const rangeEnd = usesServerPagination
     ? Math.min(displayStartIndex + allOpportunities.length, totalMatchingCount)
-    : Math.min(startIndex + safePageSize, totalMatchingCount);
+    : Math.min(startIndex + resolvedPageSize, totalMatchingCount);
 
   const trackAlignmentHint = tracksError
     ? 'Career track metadata unavailable'
@@ -408,7 +545,7 @@ export function OpportunitiesPage({
                   value={searchQuery}
                   onChange={(event) => {
                     setSearchQuery(event.target.value);
-                    setCurrentPage(1);
+                    activateServerQueryOnFilterChange();
                   }}
                   placeholder="Role, company, skill, or location..."
                 />
@@ -427,7 +564,7 @@ export function OpportunitiesPage({
                 aria-busy={isTracksLoading}
                 onChange={(event) => {
                   setSelectedTrack(event.target.value);
-                  setCurrentPage(1);
+                  activateServerQueryOnFilterChange();
                 }}
               >
                 {tracksError ? (
@@ -462,7 +599,7 @@ export function OpportunitiesPage({
                 value={selectedWorkMode}
                 onChange={(event) => {
                   setSelectedWorkMode(event.target.value);
-                  setCurrentPage(1);
+                  activateServerQueryOnFilterChange();
                 }}
               >
                 <option value="all">All Modes</option>
@@ -484,7 +621,7 @@ export function OpportunitiesPage({
                 value={selectedJobType}
                 onChange={(event) => {
                   setSelectedJobType(event.target.value);
-                  setCurrentPage(1);
+                  activateServerQueryOnFilterChange();
                 }}
               >
                 <option value="all">All Types</option>
@@ -506,7 +643,7 @@ export function OpportunitiesPage({
                 value={selectedVerification}
                 onChange={(event) => {
                   setSelectedVerification(event.target.value);
-                  setCurrentPage(1);
+                  activateServerQueryOnFilterChange();
                 }}
               >
                 <option value="all">All Statuses</option>
@@ -539,7 +676,7 @@ export function OpportunitiesPage({
         </CardBody>
       </Card>
 
-      {filteredOpportunities.length === 0 ? (
+      {paginatedOpportunities.length === 0 ? (
         <Card>
           <CardBody className="cr-opp-empty">
             <h2 style={{ fontSize: '1.15rem' }}>No matching opportunities found</h2>
@@ -584,7 +721,7 @@ export function OpportunitiesPage({
                 variant="secondary"
                 size="sm"
                 disabled={effectivePage <= 1}
-                onClick={() => setCurrentPage(Math.max(1, effectivePage - 1))}
+                onClick={() => handlePageSelect(Math.max(1, effectivePage - 1))}
               >
                 Previous
               </Button>
@@ -600,9 +737,7 @@ export function OpportunitiesPage({
                       size="sm"
                       aria-label={`Page ${pageNumber}`}
                       aria-current={isActive ? 'page' : undefined}
-                      onClick={() =>
-                        setCurrentPage(Math.min(totalPages, Math.max(1, pageNumber)))
-                      }
+                      onClick={() => handlePageSelect(pageNumber)}
                     >
                       {pageNumber}
                     </Button>
@@ -615,7 +750,7 @@ export function OpportunitiesPage({
                 size="sm"
                 disabled={effectivePage >= totalPages}
                 onClick={() =>
-                  setCurrentPage(Math.min(totalPages, effectivePage + 1))
+                  handlePageSelect(Math.min(totalPages, effectivePage + 1))
                 }
               >
                 Next

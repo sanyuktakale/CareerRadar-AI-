@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../services/apiClient';
 import {
+  buildOpportunityQueryString,
   fetchOpportunitiesFeed,
   type OpportunityServiceAdapter,
 } from '../services/opportunityService';
@@ -29,6 +30,8 @@ export function useOpportunities(
 
   const adapterRef = useRef<OpportunityServiceAdapter | undefined>(adapter);
   adapterRef.current = adapter;
+
+  const queryKey = buildOpportunityQueryString(adapter?.params);
 
   const isMountedRef = useRef<boolean>(true);
   const controllerRef = useRef<AbortController | null>(null);
@@ -89,7 +92,7 @@ export function useOpportunities(
       isMountedRef.current = false;
       controllerRef.current?.abort();
     };
-  }, [load]);
+  }, [load, queryKey]);
 
   return {
     payload,
