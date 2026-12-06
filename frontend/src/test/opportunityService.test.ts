@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as apiClientModule from '../services/apiClient';
 import * as configModule from '../services/config';
 import {
   buildOpportunityQueryString,
@@ -42,27 +43,44 @@ describe('opportunityService', () => {
     expect(second.opportunities[0].title).not.toBe('Mutated Title');
   });
 
-  it('supports an injected live opportunities adapter and normalizes source metadata', async () => {
-    const mockPayload: OpportunityFeedPayload = {
+  it('supports an injected live opportunities adapter and preserves backend source classification', async () => {
+    const apiPayload: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunities',
+        note: 'Live API response.',
+        lastUpdated: '2026-12-06T12:00:00Z',
+      },
+      opportunities: [],
+    };
+    const dbSamplePayload: OpportunityFeedPayload = {
       meta: {
         source: 'sample',
-        label: 'FastAPI Opportunities',
-        note: 'Mock live response.',
-        lastUpdated: '2026-12-06',
+        label: 'Sample Opportunity Catalog',
+        note: 'Starter DB catalog.',
+        lastUpdated: '2026-12-06T12:00:00Z',
       },
       opportunities: [],
     };
 
-    const loadLiveOpportunities = vi.fn().mockResolvedValue(mockPayload);
+    const loadLiveOpportunities = vi
+      .fn()
+      .mockResolvedValueOnce(apiPayload)
+      .mockResolvedValueOnce(dbSamplePayload);
     const controller = new AbortController();
 
-    const result = await fetchOpportunitiesFeed({
+    const first = await fetchOpportunitiesFeed({
+      signal: controller.signal,
+      loadLiveOpportunities,
+    });
+    const second = await fetchOpportunitiesFeed({
       signal: controller.signal,
       loadLiveOpportunities,
     });
 
-    expect(loadLiveOpportunities).toHaveBeenCalledWith(controller.signal);
-    expect(result.meta.source).toBe('api');
+    expect(loadLiveOpportunities).toHaveBeenNthCalledWith(1, controller.signal);
+    expect(first.meta.source).toBe('api');
+    expect(second.meta.source).toBe('sample');
   });
 
   it('throws ABORTED if called with an already-aborted signal', async () => {
@@ -74,29 +92,83 @@ describe('opportunityService', () => {
     ).rejects.toMatchObject({ code: 'ABORTED' });
   });
 
-  it('throws NOT_CONFIGURED in live mode without a live opportunity adapter', async () => {
+  it('calls documented GET /api/v1/opportunities endpoint with normalized filters in live mode', async () => {
     vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
       apiBaseUrl: 'http://127.0.0.1:8000',
       useSampleData: false,
     });
 
-    await expect(fetchOpportunitiesFeed()).rejects.toMatchObject({
-      code: 'NOT_CONFIGURED',
+    const mockResponse: OpportunityFeedPayload = {
+      meta: {
+        source: 'sample',
+        label: 'Sample Opportunity Catalog',
+        note: 'Starter database listings.',
+        lastUpdated: '2026-12-06T12:00:00Z',
+      },
+      opportunities: [],
+      pagination: {
+        page: 1,
+        pageSize: 12,
+        totalItems: 0,
+        totalPages: 1,
+      },
+    };
+
+    const apiRequestSpy = vi
+      .spyOn(apiClientModule, 'apiRequest')
+      .mockResolvedValue(mockResponse);
+
+    const result = await fetchOpportunitiesFeed({
+      params: {
+        domain: 'GenAI',
+        skill: 'React,TypeScript',
+        compensationType: 'paid',
+        page: 1,
+        pageSize: 12,
+      },
     });
+
+    expect(apiRequestSpy).toHaveBeenCalledWith(
+      '/api/v1/opportunities?domain=GenAI&skill=React%2CTypeScript&compensationType=paid&page=1&pageSize=12',
+      { signal: undefined },
+    );
+    expect(result.meta.source).toBe('sample');
   });
 
-  it('normalizes and serializes documented query parameters and pagination bounds', async () => {
+  it('normalizes and serializes all documented query parameters and bounds', async () => {
     expect(
       normalizeOpportunityQueryParams({
         q: '  react  ',
         trackId: 'all',
+        domain: '  AI/ML ',
+        role: ' Intern ',
+        skill: 'React,TypeScript',
+        location: 'Remote',
         workMode: 'Remote',
+        opportunityType: 'Internship',
+        compensationType: 'paid',
+        duration: '12 weeks',
+        company: 'Northstar',
+        verificationStatus: 'Verified',
+        sortBy: 'readinessFit',
+        sortOrder: 'desc',
         page: 0,
         pageSize: 100,
       }),
     ).toEqual({
       q: 'react',
+      domain: 'AI/ML',
+      role: 'Intern',
+      skill: 'React,TypeScript',
+      location: 'Remote',
       workMode: 'Remote',
+      opportunityType: 'Internship',
+      compensationType: 'paid',
+      duration: '12 weeks',
+      company: 'Northstar',
+      verificationStatus: 'Verified',
+      sortBy: 'readinessFit',
+      sortOrder: 'desc',
       page: 1,
       pageSize: 50,
     });
@@ -105,6 +177,8 @@ describe('opportunityService', () => {
       buildOpportunityQueryString({
         q: 'frontend',
         trackId: 'frontend-eng',
+        domain: 'Software Development',
+        company: 'Northstar',
         workMode: 'Hybrid',
         opportunityType: 'Internship',
         verificationStatus: 'Verified',
@@ -112,37 +186,8 @@ describe('opportunityService', () => {
         pageSize: 12,
       }),
     ).toBe(
-      '?q=frontend&trackId=frontend-eng&workMode=Hybrid&opportunityType=Internship&verificationStatus=Verified&page=2&pageSize=12',
+      '?q=frontend&trackId=frontend-eng&domain=Software+Development&workMode=Hybrid&opportunityType=Internship&company=Northstar&verificationStatus=Verified&page=2&pageSize=12',
     );
-
-    const loadLiveOpportunities = vi.fn().mockResolvedValue({
-      meta: {
-        source: 'api',
-        label: 'FastAPI Opportunities',
-        note: 'Live API',
-        lastUpdated: '2026-12-06',
-      },
-      opportunities: [],
-    });
-
-    const controller = new AbortController();
-    const result = await fetchOpportunitiesFeed({
-      signal: controller.signal,
-      params: { q: '  React  ', page: 2, pageSize: 10 },
-      loadLiveOpportunities,
-    });
-
-    expect(loadLiveOpportunities).toHaveBeenCalledWith(controller.signal, {
-      q: 'React',
-      page: 2,
-      pageSize: 10,
-    });
-    expect(result.pagination).toEqual({
-      page: 1,
-      pageSize: 10,
-      totalItems: 0,
-      totalPages: 1,
-    });
   });
 
   it('applies documented filter and pagination params in sample mode and returns pagination metadata', async () => {
@@ -154,6 +199,7 @@ describe('opportunityService', () => {
     const result = await fetchOpportunitiesFeed({
       params: {
         trackId: 'frontend-eng',
+        domain: 'Software Development',
         page: 1,
         pageSize: 2,
       },
@@ -161,7 +207,11 @@ describe('opportunityService', () => {
 
     expect(result.opportunities.length).toBeLessThanOrEqual(2);
     expect(
-      result.opportunities.every((item) => item.trackId === 'frontend-eng'),
+      result.opportunities.every(
+        (item) =>
+          item.trackId === 'frontend-eng' &&
+          (item.domain ?? '').includes('Software Development'),
+      ),
     ).toBe(true);
     expect(result.pagination).toBeDefined();
     expect(result.pagination?.page).toBe(1);

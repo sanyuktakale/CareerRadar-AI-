@@ -1,6 +1,20 @@
 # HANDOFF.md — CareerRadar AI Cross-Team Handoff Log
 
-## Latest State (`feature/rajvardhan-opportunity-search-api` → Sanyukta)
+## Latest State (`feature/sanyukta-search-filters` → Rajvardhan)
+
+- **Branch**: `feature/sanyukta-search-filters` (branched from `main` at `9e23cb7`, post-PR #8)
+- **What is Implemented on Frontend**:
+  - **Advanced Search Filters Panel** (`SearchFiltersPanel.tsx`) & URL-synchronized filter workbench on `/opportunities`:
+    - Supports Opportunity Type (`Internship`, `Full-Time`, `Co-op`, `Apprenticeship`), Domain (`AI/ML`, `GenAI`, `Data Science`, `Software Development`, etc.), Job Role, Location, Work Mode (`Remote`, `Hybrid`, `On-site`), Compensation (`Paid`, `Unpaid`, `Not disclosed`), Internship Duration, Company, Skills (comma-separated API `skill` multi-token tags + quick suggestions), Verification Status (`Verified`, `Official Source`, `Pending Verification`), Career Track, Keyword Search (`q`), and Sorting (`relevance`, `readinessFit`, `deadline`, `recent`).
+    - Supports `Apply Filters`, `Clear All`, removable individual selected-filter chips, mobile drawer toggle + responsive layout, result count display, empty/loading states, and `URLSearchParams` synchronization.
+  - **Live API Adapter Ready**: `opportunityService.ts` now queries `GET /api/v1/opportunities${buildOpportunityQueryString(params)}` when `VITE_USE_SAMPLE_DATA=false` and `VITE_API_BASE_URL` is configured, while preserving backend `meta.source` (`"sample"` vs. `"api"`) faithfully.
+- **API Alignment Notes**:
+  - **`compensation: "not-disclosed"`**: `GET /api/v1/opportunities` currently accepts `compensationType=paid|unpaid` only (`422` otherwise). When `Not disclosed` is selected, the frontend intentionally avoids sending an unsupported query param and refines results client-side (`isPaid == null && !compensation`).
+  - **Application Status vs. Verification Status**: Per-student application status tracking (`Applied` / `Saved`) is not yet part of `GET /api/v1/opportunities` (deferred to Phase 2 `T8`), so listing `verificationStatus` (`Verified`, `Official Source`, `Pending Verification`) is used cleanly without inventing unsupported fields.
+
+---
+
+## Previous State (`feature/rajvardhan-opportunity-search-api` → Merged PR #8)
 
 - **Branch**: `feature/rajvardhan-opportunity-search-api` (branched from `main` at `2401581`, post-PR #7)
 - **What is Ready on Backend**:
