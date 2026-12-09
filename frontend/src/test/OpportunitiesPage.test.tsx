@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpportunitiesPage } from '../pages/OpportunitiesPage';
 import * as apiClientModule from '../services/apiClient';
@@ -1059,5 +1059,148 @@ describe('OpportunitiesPage', () => {
 
     // Sample/client mode never dispatches live backend API requests
     expect(apiRequestSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps draft filters separate from URL and supports browser Back and Forward navigation', async () => {
+    const user = userEvent.setup();
+
+    function NavigationHarness() {
+      const navigate = useNavigate();
+      const location = useLocation();
+      return (
+        <>
+          <div data-testid="current-search">{location.search}</div>
+          <button type="button" onClick={() => navigate(-1)}>
+            Browser Back
+          </button>
+          <button type="button" onClick={() => navigate(1)}>
+            Browser Forward
+          </button>
+          <OpportunitiesPage pageSize={12} />
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/opportunities']}>
+        <NavigationHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText((_, node) => node?.textContent === 'Showing 1–9 of 9 opportunities'),
+      ).toBeInTheDocument();
+    });
+
+    // Editing draft filters must NOT change URL before Apply Filters
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'AI/ML');
+    await user.type(screen.getByLabelText(/^company$/i), 'Launchpad');
+    expect(screen.getByTestId('current-search')).toHaveTextContent('');
+
+    // Clicking Apply Filters syncs URL and pushes history entry
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(screen.getByTestId('current-search')).toHaveTextContent(
+      '?domain=AI%2FML&company=Launchpad',
+    );
+    expect(
+      screen.getByRole('heading', { name: /junior applied ai\/ml developer/i }),
+    ).toBeInTheDocument();
+
+    // Browser Back restores unfiltered state without URL overwrite loops
+    await user.click(screen.getByRole('button', { name: /browser back/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('current-search')).toHaveTextContent('');
+    });
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–9 of 9 opportunities'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^domain$/i)).toHaveValue('all');
+    expect(screen.getByLabelText(/^company$/i)).toHaveValue('');
+
+    // Browser Forward restores ?domain=AI%2FML&company=Launchpad cleanly
+    await user.click(screen.getByRole('button', { name: /browser forward/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('current-search')).toHaveTextContent(
+        '?domain=AI%2FML&company=Launchpad',
+      );
+    });
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^domain$/i)).toHaveValue('AI/ML');
+    expect(screen.getByLabelText(/^company$/i)).toHaveValue('Launchpad');
+  });
+
+  it('activates live server querying even when totalItems (5) <= allOpportunities.length (12)', async () => {
+    const user = userEvent.setup();
+
+    const twelveItems = Array.from({ length: 12 }, (_, idx) => ({
+      ...MOCK_FEED.opportunities[idx % MOCK_FEED.opportunities.length],
+      id: `opp-live-${idx + 1}`,
+      title: `Live Role ${idx + 1}`,
+      domain: 'Software Development',
+    }));
+
+    const initialLivePayload: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunity Search',
+        note: 'Live backend results.',
+        lastUpdated: '2026-12-09T12:00:00Z',
+      },
+      opportunities: twelveItems,
+      // Explicitly reproduce the reported edge case: totalItems (5) <= opportunities.length (12)
+      pagination: { page: 1, pageSize: 12, totalItems: 5, totalPages: 1 },
+    };
+
+    const filteredLivePayload: OpportunityFeedPayload = {
+      ...initialLivePayload,
+      opportunities: [
+        {
+          ...MOCK_FEED.opportunities[0],
+          id: 'opp-live-filtered',
+          title: 'Matched Server Role',
+          domain: 'GenAI',
+        },
+      ],
+      pagination: { page: 1, pageSize: 12, totalItems: 1, totalPages: 1 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn<
+        (
+          signal?: AbortSignal,
+          params?: OpportunityQueryParams,
+        ) => Promise<OpportunityFeedPayload>
+      >()
+      .mockResolvedValueOnce(initialLivePayload)
+      .mockResolvedValueOnce(filteredLivePayload);
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={12} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Live Role 1' })).toBeInTheDocument();
+    });
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'GenAI');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(2);
+    });
+    expect(loadLiveOpportunities.mock.calls[1][1]).toEqual({
+      domain: 'GenAI',
+      page: 1,
+      pageSize: 12,
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Matched Server Role' }),
+    ).toBeInTheDocument();
   });
 });
