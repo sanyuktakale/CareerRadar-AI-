@@ -39,6 +39,7 @@ import {
   isNotDisclosedCompensation,
   matchesOpportunityFilters,
   parseInitialPageFromUrl,
+  parseInitialPageSizeFromUrl,
   removeFilterChip,
   serializeFiltersToUrlSearchParams,
   sortOpportunitiesList,
@@ -85,15 +86,23 @@ export function OpportunitiesPage({
   const [serverQueryActive, setServerQueryActive] = useState<boolean>(() => {
     const initialFilters = createInitialFilters(searchParams, adapter?.params);
     const initialPage = parseInitialPageFromUrl(searchParams, adapter?.params);
+    const initialPageSize = parseInitialPageSizeFromUrl(
+      searchParams,
+      adapter?.params,
+    );
     const hasCustomQuery =
       hasAnyActiveFilter(initialFilters) ||
       hasNonDefaultSort(initialFilters) ||
-      initialPage > 1;
+      initialPage > 1 ||
+      initialPageSize !== undefined;
     return (
       Boolean(adapter?.params) ||
       ((Boolean(adapter) || isLiveTransportMode) && hasCustomQuery)
     );
   });
+  const [urlPageSize, setUrlPageSize] = useState<number | undefined>(() =>
+    parseInitialPageSizeFromUrl(searchParams, adapter?.params),
+  );
   const [serverPageSize, setServerPageSize] = useState<number | undefined>(
     adapter?.params?.pageSize,
   );
@@ -108,7 +117,12 @@ export function OpportunitiesPage({
       ? Math.max(1, Math.floor(pageSize))
       : Math.max(
           1,
-          Math.floor(adapter?.params?.pageSize ?? serverPageSize ?? DEFAULT_PAGE_SIZE),
+          Math.floor(
+            urlPageSize ??
+              adapter?.params?.pageSize ??
+              serverPageSize ??
+              DEFAULT_PAGE_SIZE,
+          ),
         );
 
   const queryParams = useMemo<OpportunityQueryParams | undefined>(() => {
@@ -265,10 +279,15 @@ export function OpportunitiesPage({
     lastWrittenUrlRef.current = currentUrlStr;
     const restoredFilters = createInitialFilters(searchParams, adapter?.params);
     const restoredPage = parseInitialPageFromUrl(searchParams, adapter?.params);
+    const restoredPageSize = parseInitialPageSizeFromUrl(
+      searchParams,
+      adapter?.params,
+    );
 
     setAppliedFilters(restoredFilters);
     setDraftFilters(restoredFilters);
     setCurrentPage(restoredPage);
+    setUrlPageSize(restoredPageSize);
 
     if (
       isLiveApiMode ||

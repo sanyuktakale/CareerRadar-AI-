@@ -400,4 +400,48 @@ describe('opportunityService', () => {
     expect(normalizedBoundary.skill).toBe(token119);
     expect(normalizedBoundary.skill?.endsWith(',')).toBe(false);
   });
+
+  it('drops invalid enum values and invalid trackId slugs safely without throwing', () => {
+    const normalized = normalizeOpportunityQueryParams({
+      trackId: 'Invalid Track Slug!',
+      workMode: 'Teleport' as never,
+      opportunityType: 'Contract' as never,
+      compensationType: 'crypto' as never,
+      verificationStatus: 'Rumored' as never,
+      sortBy: 'salary' as never,
+      sortOrder: 'sideways' as never,
+    });
+
+    expect(normalized).toEqual({});
+    expect(
+      buildOpportunityQueryString({
+        trackId: 'Bad Slug',
+        workMode: 'Teleport' as never,
+        sortBy: 'unknown' as never,
+      }),
+    ).toBe('');
+  });
+
+  it('handles null deadlines and missing optional fields safely during sample filtering and sorting', async () => {
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: '',
+      useSampleData: true,
+    });
+
+    const deadlineSorted = await fetchOpportunitiesFeed({
+      params: { sortBy: 'deadline', sortOrder: 'asc', page: 1, pageSize: 12 },
+    });
+    const lastItem = deadlineSorted.opportunities[deadlineSorted.opportunities.length - 1];
+    expect(lastItem.applicationDeadline).toBeUndefined();
+
+    const recentSorted = await fetchOpportunitiesFeed({
+      params: { sortBy: 'recent', sortOrder: 'asc', page: 1, pageSize: 12 },
+    });
+    expect(recentSorted.opportunities.length).toBeGreaterThan(0);
+
+    const relevanceSorted = await fetchOpportunitiesFeed({
+      params: { q: 'React', sortBy: 'relevance', sortOrder: 'desc', page: 1, pageSize: 12 },
+    });
+    expect(relevanceSorted.opportunities.length).toBeGreaterThan(0);
+  });
 });

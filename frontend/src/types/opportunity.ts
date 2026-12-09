@@ -14,6 +14,7 @@ export type OpportunityVerificationStatus =
   | 'Pending Verification';
 
 export type OpportunityCompensationType = 'paid' | 'unpaid';
+export type CompensationPreference = OpportunityCompensationType;
 
 export type OpportunityCompensationFilter =
   | 'all'
@@ -28,6 +29,7 @@ export type OpportunitySortBy =
   | 'recent';
 
 export type OpportunitySortOrder = 'asc' | 'desc';
+export type SortOrder = OpportunitySortOrder;
 
 export interface OpportunityDetailItem {
   id: string;
@@ -51,7 +53,7 @@ export interface OpportunityDetailItem {
   domain?: string;
   isPaid?: boolean | null;
   isSample?: boolean;
-  lastCheckedAt?: string;
+  lastCheckedAt?: string | null;
 }
 
 export interface OpportunityPagination {

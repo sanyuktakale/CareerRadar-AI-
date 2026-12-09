@@ -1233,6 +1233,82 @@ describe('OpportunitiesPage', () => {
     });
   });
 
+  it('synchronizes pageSize from URL, strips invalid pageSize, and removes multiple chips cleanly', async () => {
+    const user = userEvent.setup();
+
+    const apiResponse: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunity Search',
+        note: 'Live API results.',
+        lastUpdated: '2026-12-09T12:00:00Z',
+      },
+      opportunities: [
+        {
+          ...MOCK_FEED.opportunities[0],
+          domain: 'Software Development',
+        },
+      ],
+      pagination: { page: 1, pageSize: 8, totalItems: 1, totalPages: 1 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn<
+        (
+          signal?: AbortSignal,
+          params?: OpportunityQueryParams,
+        ) => Promise<OpportunityFeedPayload>
+      >()
+      .mockResolvedValue(apiResponse);
+
+    function PageSizeHarness() {
+      const location = useLocation();
+      return (
+        <>
+          <div data-testid="pagesize-search">{location.search}</div>
+          <OpportunitiesPage adapter={{ loadLiveOpportunities }} />
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/opportunities?utm_source=nav&domain=Software%20Development&company=Northstar&pageSize=8',
+        ]}
+      >
+        <PageSizeHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+    });
+    expect(loadLiveOpportunities.mock.calls[0][1]).toEqual({
+      domain: 'Software Development',
+      company: 'Northstar',
+      page: 1,
+      pageSize: 8,
+    });
+
+    // Remove multiple chips sequentially -> preserves pageSize=8 and utm_source=nav
+    await user.click(
+      screen.getByRole('button', { name: /remove domain: software development/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /remove company: northstar/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(3);
+    });
+    expect(screen.getByTestId('pagesize-search')).toHaveTextContent(
+      '?utm_source=nav&pageSize=8',
+    );
+    expect(loadLiveOpportunities.mock.calls[2][1]).toEqual({
+      page: 1,
+      pageSize: 8,
+    });
+  });
+
   it('supports instant top-bar filters and responsive mobile filter panel open/close, Escape focus return, Apply Filters, Clear All, and visible chips', async () => {
     const user = userEvent.setup();
 

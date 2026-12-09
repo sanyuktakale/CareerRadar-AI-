@@ -210,6 +210,23 @@ export function parseInitialPageFromUrl(
   return Math.min(1000, Math.max(1, Math.floor(parsed)));
 }
 
+export function parseInitialPageSizeFromUrl(
+  searchParams: URLSearchParams,
+  adapterParams?: OpportunityQueryParams,
+): number | undefined {
+  if (
+    typeof adapterParams?.pageSize === 'number' &&
+    Number.isFinite(adapterParams.pageSize)
+  ) {
+    return Math.min(50, Math.max(1, Math.floor(adapterParams.pageSize)));
+  }
+  const rawPageSize = searchParams.get('pageSize');
+  if (!rawPageSize) return undefined;
+  const parsed = Number(rawPageSize);
+  if (!Number.isFinite(parsed) || parsed < 1) return undefined;
+  return Math.min(50, Math.max(1, Math.floor(parsed)));
+}
+
 /**
  * Converts UI filter state into strictly valid backend query parameters
  * for GET /api/v1/opportunities (never emitting unsupported values).
@@ -292,6 +309,7 @@ const MANAGED_URL_PARAM_KEYS = [
   'sortBy',
   'sortOrder',
   'page',
+  'pageSize',
 ] as const;
 
 export function hasEmptyOrStaleManagedUrlParams(
@@ -302,6 +320,15 @@ export function hasEmptyOrStaleManagedUrlParams(
   }
   const rawPage = searchParams.get('page');
   if (rawPage !== null && (rawPage.trim() === '' || Number(rawPage) <= 1)) {
+    return true;
+  }
+  const rawPageSize = searchParams.get('pageSize');
+  if (
+    rawPageSize !== null &&
+    (rawPageSize.trim() === '' ||
+      !Number.isFinite(Number(rawPageSize)) ||
+      Number(rawPageSize) < 1)
+  ) {
     return true;
   }
   for (const key of MANAGED_URL_PARAM_KEYS) {
@@ -318,10 +345,13 @@ export function serializeFiltersToUrlSearchParams(
   filters: OpportunityFilterState,
   page: number,
   existingParams?: URLSearchParams,
+  explicitPageSize?: number,
 ): URLSearchParams {
   const params = existingParams
     ? new URLSearchParams(existingParams)
     : new URLSearchParams();
+
+  const existingUrlPageSize = parseInitialPageSizeFromUrl(params);
 
   for (const key of MANAGED_URL_PARAM_KEYS) {
     params.delete(key);
@@ -355,6 +385,18 @@ export function serializeFiltersToUrlSearchParams(
   if (filters.sortBy !== 'relevance') params.set('sortBy', filters.sortBy);
   if (filters.sortOrder !== 'desc') params.set('sortOrder', filters.sortOrder);
   if (page > 1) params.set('page', String(page));
+
+  const effectiveUrlPageSize = explicitPageSize ?? existingUrlPageSize;
+  if (
+    typeof effectiveUrlPageSize === 'number' &&
+    Number.isFinite(effectiveUrlPageSize) &&
+    effectiveUrlPageSize >= 1
+  ) {
+    params.set(
+      'pageSize',
+      String(Math.min(50, Math.max(1, Math.floor(effectiveUrlPageSize)))),
+    );
+  }
 
   return params;
 }

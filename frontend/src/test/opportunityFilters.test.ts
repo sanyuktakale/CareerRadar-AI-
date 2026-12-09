@@ -9,6 +9,7 @@ import {
   hasEmptyOrStaleManagedUrlParams,
   matchesOpportunityFilters,
   parseInitialPageFromUrl,
+  parseInitialPageSizeFromUrl,
   removeFilterChip,
   serializeFiltersToUrlSearchParams,
   sortOpportunitiesList,
@@ -204,5 +205,15 @@ describe('opportunityFilters utilities', () => {
         { ...cloneInitialFilters(), sortBy: 'recent' },
       ),
     ).toBe(false);
+
+    const withPageSize = new URLSearchParams('domain=AI%2FML&pageSize=8');
+    expect(parseInitialPageSizeFromUrl(withPageSize)).toBe(8);
+    expect(
+      serializeFiltersToUrlSearchParams(cloneInitialFilters(), 1, withPageSize).toString(),
+    ).toBe('pageSize=8');
+
+    const invalidPageSize = new URLSearchParams('pageSize=abc');
+    expect(hasEmptyOrStaleManagedUrlParams(invalidPageSize)).toBe(true);
+    expect(parseInitialPageSizeFromUrl(invalidPageSize)).toBeUndefined();
   });
 });
