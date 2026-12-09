@@ -365,8 +365,11 @@ export function matchesOpportunityFilters(
   }
 
   if (filters.compensation === 'paid') {
-    if (item.isPaid === false) return false;
-    if (item.isPaid === undefined && isNotDisclosedCompensation(item)) return false;
+    if (item.isPaid !== undefined) {
+      if (item.isPaid !== true) return false;
+    } else if (isNotDisclosedCompensation(item)) {
+      return false;
+    }
   } else if (filters.compensation === 'unpaid') {
     if (item.isPaid !== false) return false;
   } else if (filters.compensation === 'not-disclosed') {

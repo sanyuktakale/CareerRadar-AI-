@@ -939,4 +939,125 @@ describe('OpportunitiesPage', () => {
       );
     });
   });
+
+  it('verifies every individual filter, sample sorting direction, pagination reset on Apply Filters, and sample-mode isolation', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: '',
+      useSampleData: true,
+    });
+    const apiRequestSpy = vi.spyOn(apiClientModule, 'apiRequest');
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage pageSize={4} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText((_, node) => node?.textContent === 'Showing 1–4 of 9 opportunities'),
+      ).toBeInTheDocument();
+    });
+
+    // Advance to Page 2 first, then apply a multi-page filter -> pagination resets to Page 1 cleanly
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.selectOptions(screen.getByLabelText(/^compensation type$/i), 'paid');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–4 of 7 opportunities'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // Individual filter checks (resetting between each)
+    // 1. Track
+    await user.selectOptions(screen.getByLabelText(/career track/i), 'product-data');
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–2 of 2 opportunities'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 2. Opportunity Type
+    await user.selectOptions(screen.getByLabelText(/opportunity type/i), 'Co-op');
+    expect(
+      screen.getByRole('heading', { name: /associate product software co-op/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 3. Verification Status
+    await user.selectOptions(
+      screen.getByLabelText(/verification status/i),
+      'Pending Verification',
+    );
+    expect(
+      screen.getByRole('heading', { name: /associate product software co-op/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 4. Job Role + Apply Filters resets Page 2 -> Page 1 cleanly
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    await user.type(screen.getByLabelText(/job role/i), 'Accessibility');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(
+      screen.getByRole('heading', { name: /frontend accessibility & qa intern/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 5. Location
+    await user.type(screen.getByLabelText(/^location$/i), 'Seattle');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(
+      screen.getByRole('heading', { name: /frontend accessibility & qa intern/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 6. Duration
+    await user.selectOptions(screen.getByLabelText(/internship duration/i), '16 weeks');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(
+      screen.getByRole('heading', { name: /business intelligence apprentice/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 7. Compensation Type (paid)
+    await user.selectOptions(screen.getByLabelText(/^compensation type$/i), 'paid');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–4 of 7 opportunities'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // 8. Sorting by readinessFit ascending vs descending in sample mode
+    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'readinessFit');
+    await user.selectOptions(screen.getByLabelText(/^sort order$/i), 'asc');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    const ascTitles = screen
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
+    expect(ascTitles[0]).toMatch(/associate product software co-op/i); // readinessFit 72
+
+    await user.selectOptions(screen.getByLabelText(/^sort order$/i), 'desc');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    const descTitles = screen
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
+    expect(descTitles[0]).toMatch(/frontend software engineer intern/i); // readinessFit 86
+
+    // Sample/client mode never dispatches live backend API requests
+    expect(apiRequestSpy).not.toHaveBeenCalled();
+  });
 });
