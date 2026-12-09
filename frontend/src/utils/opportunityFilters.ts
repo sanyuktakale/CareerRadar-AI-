@@ -275,11 +275,57 @@ export function filtersToApiQueryParams(
   return next;
 }
 
+const MANAGED_URL_PARAM_KEYS = [
+  'q',
+  'trackId',
+  'domain',
+  'role',
+  'skill',
+  'location',
+  'workMode',
+  'opportunityType',
+  'compensation',
+  'compensationType',
+  'duration',
+  'company',
+  'verificationStatus',
+  'sortBy',
+  'sortOrder',
+  'page',
+] as const;
+
+export function hasEmptyOrStaleManagedUrlParams(
+  searchParams: URLSearchParams,
+): boolean {
+  if (searchParams.has('compensationType')) {
+    return true;
+  }
+  const rawPage = searchParams.get('page');
+  if (rawPage !== null && (rawPage.trim() === '' || Number(rawPage) <= 1)) {
+    return true;
+  }
+  for (const key of MANAGED_URL_PARAM_KEYS) {
+    for (const value of searchParams.getAll(key)) {
+      if (value.trim() === '') {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function serializeFiltersToUrlSearchParams(
   filters: OpportunityFilterState,
   page: number,
+  existingParams?: URLSearchParams,
 ): URLSearchParams {
-  const params = new URLSearchParams();
+  const params = existingParams
+    ? new URLSearchParams(existingParams)
+    : new URLSearchParams();
+
+  for (const key of MANAGED_URL_PARAM_KEYS) {
+    params.delete(key);
+  }
 
   if (filters.q.trim()) params.set('q', filters.q.trim());
   if (filters.trackId !== 'all') params.set('trackId', filters.trackId);
@@ -311,6 +357,35 @@ export function serializeFiltersToUrlSearchParams(
   if (page > 1) params.set('page', String(page));
 
   return params;
+}
+
+export function areOpportunityFiltersEqual(
+  left: OpportunityFilterState,
+  right: OpportunityFilterState,
+): boolean {
+  const leftSkills = normalizeSkillList(left.skills)
+    .map((s) => s.toLowerCase())
+    .join(',');
+  const rightSkills = normalizeSkillList(right.skills)
+    .map((s) => s.toLowerCase())
+    .join(',');
+
+  return (
+    left.q.trim() === right.q.trim() &&
+    left.trackId === right.trackId &&
+    left.domain.trim() === right.domain.trim() &&
+    left.role.trim() === right.role.trim() &&
+    leftSkills === rightSkills &&
+    left.location.trim() === right.location.trim() &&
+    left.workMode === right.workMode &&
+    left.opportunityType === right.opportunityType &&
+    left.compensation === right.compensation &&
+    left.duration.trim() === right.duration.trim() &&
+    left.company.trim() === right.company.trim() &&
+    left.verificationStatus === right.verificationStatus &&
+    left.sortBy === right.sortBy &&
+    left.sortOrder === right.sortOrder
+  );
 }
 
 export function hasAnyActiveFilter(filters: OpportunityFilterState): boolean {

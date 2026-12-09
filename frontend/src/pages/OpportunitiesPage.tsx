@@ -29,10 +29,12 @@ import type {
   OpportunityQueryParams,
 } from '../types/opportunity';
 import {
+  areOpportunityFiltersEqual,
   cloneInitialFilters,
   createInitialFilters,
   filtersToApiQueryParams,
   hasAnyActiveFilter,
+  hasEmptyOrStaleManagedUrlParams,
   hasNonDefaultSort,
   isNotDisclosedCompensation,
   matchesOpportunityFilters,
@@ -74,6 +76,12 @@ export function OpportunitiesPage({
       !runtimeConfig.useSampleData &&
       runtimeConfig.apiBaseUrl,
   );
+  const isLiveTransportMode = Boolean(
+    isLiveConfigMode ||
+      (Boolean(adapter?.loadLiveOpportunities) &&
+        !runtimeConfig.useSampleData &&
+        Boolean(runtimeConfig.apiBaseUrl)),
+  );
   const [serverQueryActive, setServerQueryActive] = useState<boolean>(() => {
     const initialFilters = createInitialFilters(searchParams, adapter?.params);
     const initialPage = parseInitialPageFromUrl(searchParams, adapter?.params);
@@ -83,10 +91,13 @@ export function OpportunitiesPage({
       initialPage > 1;
     return (
       Boolean(adapter?.params) ||
-      ((Boolean(adapter) || isLiveConfigMode) && hasCustomQuery)
+      ((Boolean(adapter) || isLiveTransportMode) && hasCustomQuery)
     );
   });
-  const serverPageSizeRef = useRef<number | undefined>(adapter?.params?.pageSize);
+  const [serverPageSize, setServerPageSize] = useState<number | undefined>(
+    adapter?.params?.pageSize,
+  );
+  const lastWrittenUrlRef = useRef<string>(searchParams.toString());
 
   const [selectedOpportunity, setSelectedOpportunity] =
     useState<OpportunityDetailItem | null>(null);
@@ -95,7 +106,10 @@ export function OpportunitiesPage({
   const resolvedPageSize =
     pageSize !== undefined
       ? Math.max(1, Math.floor(pageSize))
-      : Math.max(1, Math.floor(serverPageSizeRef.current ?? DEFAULT_PAGE_SIZE));
+      : Math.max(
+          1,
+          Math.floor(adapter?.params?.pageSize ?? serverPageSize ?? DEFAULT_PAGE_SIZE),
+        );
 
   const queryParams = useMemo<OpportunityQueryParams | undefined>(() => {
     if (!serverQueryActive) {
@@ -151,24 +165,27 @@ export function OpportunitiesPage({
   const allOpportunities = payload?.opportunities ?? [];
   const serverPagination = payload?.pagination;
   const isLiveApiMode = Boolean(
-    payload?.meta.source === 'api' || isLiveConfigMode,
+    payload?.meta.source === 'api' || isLiveTransportMode,
   );
-  const usesServerPagination = Boolean(
+  const usesServerQuery = Boolean(
     serverQueryActive ||
       isLiveApiMode ||
       (serverPagination && serverPagination.totalItems > allOpportunities.length),
   );
 
-  if (
-    usesServerPagination &&
-    serverPagination?.pageSize &&
-    serverPagination.pageSize > 0
-  ) {
-    serverPageSizeRef.current = serverPagination.pageSize;
-  }
+  useEffect(() => {
+    if (
+      usesServerQuery &&
+      serverPagination?.pageSize &&
+      serverPagination.pageSize > 0 &&
+      serverPagination.pageSize !== serverPageSize
+    ) {
+      setServerPageSize(serverPagination.pageSize);
+    }
+  }, [usesServerQuery, serverPagination?.pageSize, serverPageSize]);
 
   const filteredOpportunities = useMemo(() => {
-    if (usesServerPagination) {
+    if (usesServerQuery) {
       if (appliedFilters.compensation === 'not-disclosed') {
         return allOpportunities.filter(isNotDisclosedCompensation);
       }
@@ -184,25 +201,25 @@ export function OpportunitiesPage({
       appliedFilters.sortOrder,
       appliedFilters.q,
     );
-  }, [usesServerPagination, allOpportunities, appliedFilters]);
+  }, [usesServerQuery, allOpportunities, appliedFilters]);
 
   const hasActiveFilters = hasAnyActiveFilter(appliedFilters);
   const isClientRefiningCompensation =
-    usesServerPagination && appliedFilters.compensation === 'not-disclosed';
+    usesServerQuery && appliedFilters.compensation === 'not-disclosed';
 
   const totalMatchingCount =
-    usesServerPagination && !isClientRefiningCompensation
+    usesServerQuery && !isClientRefiningCompensation
       ? (serverPagination?.totalItems ?? filteredOpportunities.length)
       : filteredOpportunities.length;
 
   const totalPages = Math.max(
     1,
-    usesServerPagination && !isClientRefiningCompensation
+    usesServerQuery && !isClientRefiningCompensation
       ? (serverPagination?.totalPages ??
           Math.ceil(totalMatchingCount / resolvedPageSize))
       : Math.ceil(filteredOpportunities.length / resolvedPageSize),
   );
-  const effectivePage = usesServerPagination
+  const effectivePage = usesServerQuery
     ? Math.max(
         1,
         Math.min(
@@ -212,25 +229,68 @@ export function OpportunitiesPage({
       )
     : Math.max(1, Math.min(currentPage, totalPages));
   const startIndex = (effectivePage - 1) * resolvedPageSize;
-  const paginatedOpportunities = usesServerPagination
+  const paginatedOpportunities = usesServerQuery
     ? filteredOpportunities
     : filteredOpportunities.slice(startIndex, startIndex + resolvedPageSize);
 
+  const syncUrlParams = useCallback(
+    (nextFilters: OpportunityFilterState, nextPage: number, replace = false) => {
+      const nextUrlParams = serializeFiltersToUrlSearchParams(
+        nextFilters,
+        nextPage,
+        searchParams,
+      );
+      const nextSerialized = nextUrlParams.toString();
+      if (nextSerialized !== searchParams.toString()) {
+        lastWrittenUrlRef.current = nextSerialized;
+        setSearchParams(nextUrlParams, { replace });
+      }
+    },
+    [searchParams, setSearchParams],
+  );
+
   useEffect(() => {
-    const nextUrlParams = serializeFiltersToUrlSearchParams(
-      appliedFilters,
-      effectivePage,
-    );
-    if (nextUrlParams.toString() !== searchParams.toString()) {
-      setSearchParams(nextUrlParams, { replace: true });
+    if (hasEmptyOrStaleManagedUrlParams(searchParams)) {
+      syncUrlParams(appliedFilters, currentPage, true);
     }
-  }, [appliedFilters, effectivePage, searchParams, setSearchParams]);
+  }, [searchParams, appliedFilters, currentPage, syncUrlParams]);
+
+  // Restore filter, sort, and page state on external URL changes (e.g., browser Back/Forward).
+  useEffect(() => {
+    const currentUrlStr = searchParams.toString();
+    if (currentUrlStr === lastWrittenUrlRef.current) {
+      return;
+    }
+
+    lastWrittenUrlRef.current = currentUrlStr;
+    const restoredFilters = createInitialFilters(searchParams, adapter?.params);
+    const restoredPage = parseInitialPageFromUrl(searchParams, adapter?.params);
+
+    setAppliedFilters(restoredFilters);
+    setDraftFilters(restoredFilters);
+    setCurrentPage(restoredPage);
+
+    if (
+      isLiveApiMode ||
+      (serverPagination && serverPagination.totalItems > allOpportunities.length)
+    ) {
+      setServerQueryActive(true);
+    }
+  }, [
+    searchParams,
+    adapter?.params,
+    isLiveApiMode,
+    serverPagination,
+    allOpportunities.length,
+  ]);
 
   const summaryStats = useMemo(() => {
     const totalCount =
-      serverPagination && serverPagination.totalItems >= allOpportunities.length
+      usesServerQuery && serverPagination
         ? serverPagination.totalItems
-        : allOpportunities.length;
+        : serverPagination && serverPagination.totalItems >= allOpportunities.length
+          ? serverPagination.totalItems
+          : allOpportunities.length;
     const verifiedCount = allOpportunities.filter(
       (item) =>
         item.verificationStatus === 'Verified' ||
@@ -253,7 +313,7 @@ export function OpportunitiesPage({
       remoteOrHybridCount,
       averageFit,
     };
-  }, [allOpportunities, serverPagination]);
+  }, [usesServerQuery, allOpportunities, serverPagination]);
 
   const handleSelectSection = (section: DashboardSectionKey) => {
     if (section === 'opportunity-board') {
@@ -271,12 +331,14 @@ export function OpportunitiesPage({
   };
 
   const handleInstantFilterChange = (patch: Partial<OpportunityFilterState>) => {
+    const nextFilters = { ...appliedFilters, ...patch };
     setDraftFilters((prev) => ({ ...prev, ...patch }));
-    setAppliedFilters((prev) => ({ ...prev, ...patch }));
+    setAppliedFilters(nextFilters);
     setCurrentPage(1);
-    if (usesServerPagination) {
+    if (usesServerQuery) {
       setServerQueryActive(true);
     }
+    syncUrlParams(nextFilters, 1);
   };
 
   const handleDraftChange = (patch: Partial<OpportunityFilterState>) => {
@@ -289,20 +351,33 @@ export function OpportunitiesPage({
       ...(overrideSkills ? { skills: overrideSkills } : {}),
     };
     setDraftFilters(nextFilters);
+
+    if (
+      areOpportunityFiltersEqual(appliedFilters, nextFilters) &&
+      effectivePage === 1 &&
+      currentPage === 1
+    ) {
+      syncUrlParams(nextFilters, 1, true);
+      return;
+    }
+
     setAppliedFilters(nextFilters);
     setCurrentPage(1);
-    if (usesServerPagination) {
+    if (usesServerQuery) {
       setServerQueryActive(true);
     }
+    syncUrlParams(nextFilters, 1);
   };
 
   const handleRemoveChip = (chip: ActiveFilterChip) => {
+    const nextApplied = removeFilterChip(appliedFilters, chip);
     setDraftFilters((prev) => removeFilterChip(prev, chip));
-    setAppliedFilters((prev) => removeFilterChip(prev, chip));
+    setAppliedFilters(nextApplied);
     setCurrentPage(1);
-    if (usesServerPagination) {
+    if (usesServerQuery) {
       setServerQueryActive(true);
     }
+    syncUrlParams(nextApplied, 1);
   };
 
   const handlePageSelect = (targetPage: number) => {
@@ -310,19 +385,32 @@ export function OpportunitiesPage({
     if (clampedPage === effectivePage) {
       return;
     }
-    if (usesServerPagination) {
+    if (usesServerQuery) {
       setServerQueryActive(true);
     }
     setCurrentPage(clampedPage);
+    syncUrlParams(appliedFilters, clampedPage);
   };
 
   const resetAllFilters = () => {
-    setDraftFilters(cloneInitialFilters());
-    setAppliedFilters(cloneInitialFilters());
+    const cleared = cloneInitialFilters();
+    setDraftFilters(cleared);
+
+    if (
+      areOpportunityFiltersEqual(appliedFilters, cleared) &&
+      effectivePage === 1 &&
+      currentPage === 1
+    ) {
+      syncUrlParams(cleared, 1, true);
+      return;
+    }
+
+    setAppliedFilters(cleared);
     setCurrentPage(1);
-    if (usesServerPagination) {
+    if (usesServerQuery) {
       setServerQueryActive(true);
     }
+    syncUrlParams(cleared, 1);
   };
 
   const handleOpenDetails = (
@@ -390,11 +478,11 @@ export function OpportunitiesPage({
   }
 
   const activeResponsePage =
-    usesServerPagination && !isClientRefiningCompensation
+    usesServerQuery && !isClientRefiningCompensation
       ? Math.max(1, Math.min(serverPagination?.page ?? effectivePage, totalPages))
       : effectivePage;
   const activeResponsePageSize =
-    usesServerPagination && !isClientRefiningCompensation
+    usesServerQuery && !isClientRefiningCompensation
       ? (serverPagination?.pageSize ?? resolvedPageSize)
       : resolvedPageSize;
   const displayStartIndex = (activeResponsePage - 1) * activeResponsePageSize;
@@ -403,7 +491,7 @@ export function OpportunitiesPage({
       ? 0
       : displayStartIndex + 1;
   const rangeEnd =
-    usesServerPagination && !isClientRefiningCompensation
+    usesServerQuery && !isClientRefiningCompensation
       ? Math.min(displayStartIndex + allOpportunities.length, totalMatchingCount)
       : Math.min(startIndex + resolvedPageSize, totalMatchingCount);
 

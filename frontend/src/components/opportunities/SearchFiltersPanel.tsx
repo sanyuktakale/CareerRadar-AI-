@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { CareerTrackOption } from '../../types/career';
 import type {
   OpportunityCompensationFilter,
@@ -110,7 +110,10 @@ export function SearchFiltersPanel({
   isLoadingResults,
 }: SearchFiltersPanelProps) {
   const advancedPanelId = useId();
+  const mobilePanelId = useId();
+  const mobileToggleRef = useRef<HTMLButtonElement | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(true);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [skillInput, setSkillInput] = useState('');
 
   const activeChips = getActiveFilterChips(appliedFilters, tracks);
@@ -128,8 +131,34 @@ export function SearchFiltersPanel({
   const canClearOrReset =
     activeChips.length > 0 ||
     hasPendingDraftChanges ||
+    skillInput.trim() !== '' ||
     hasNonDefaultSort(appliedFilters) ||
     hasNonDefaultSort(draftFilters);
+
+  const closeMobilePanelIfNarrow = () => {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 768px)').matches
+    ) {
+      setMobileFiltersOpen(false);
+    }
+  };
+
+  const handleToggleMobilePanel = () => {
+    setMobileFiltersOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setShowAdvanced(true);
+      }
+      return next;
+    });
+  };
+
+  const handleClearAllClick = () => {
+    setSkillInput('');
+    onClearAll();
+  };
 
   const handleAddSkill = () => {
     const trimmed = skillInput.trim();
@@ -170,9 +199,11 @@ export function SearchFiltersPanel({
       setSkillInput('');
       onDraftChange({ skills: nextSkills });
       onApplyFilters(nextSkills);
+      closeMobilePanelIfNarrow();
       return;
     }
     onApplyFilters();
+    closeMobilePanelIfNarrow();
   };
 
   return (
@@ -195,7 +226,50 @@ export function SearchFiltersPanel({
           </div>
         ) : null}
 
-        <div className="cr-opp-filters-header">
+        <div className="cr-opp-mobile-bar">
+          <div className="cr-opp-mobile-bar__summary">
+            <span className="cr-opp-mobile-bar__title">Search &amp; Filters</span>
+            {activeChips.length > 0 ? (
+              <Badge tone="brand">{activeChips.length} active</Badge>
+            ) : null}
+          </div>
+          <button
+            ref={mobileToggleRef}
+            type="button"
+            className="cr-btn cr-btn--secondary cr-btn--sm"
+            aria-expanded={mobileFiltersOpen}
+            aria-controls={mobilePanelId}
+            onClick={handleToggleMobilePanel}
+          >
+            {mobileFiltersOpen ? (
+              <>
+                <X size={14} aria-hidden="true" />
+                Close Filters
+              </>
+            ) : (
+              <>
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                Open Filters
+              </>
+            )}
+          </button>
+        </div>
+
+        <div
+          id={mobilePanelId}
+          className={`cr-opp-filters-panel ${
+            mobileFiltersOpen
+              ? 'cr-opp-filters-panel--open'
+              : 'cr-opp-filters-panel--collapsed'
+          }`}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && mobileFiltersOpen) {
+              setMobileFiltersOpen(false);
+              mobileToggleRef.current?.focus();
+            }
+          }}
+        >
+          <div className="cr-opp-filters-header">
           <div className="cr-opp-filters">
             <div className="cr-field cr-opp-filters__search">
               <label htmlFor="opp-search" className="cr-field__label">
@@ -611,7 +685,7 @@ export function SearchFiltersPanel({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={onClearAll}
+                  onClick={handleClearAllClick}
                   disabled={!canClearOrReset}
                 >
                   <FilterX size={15} aria-hidden="true" />
@@ -624,6 +698,7 @@ export function SearchFiltersPanel({
             </div>
           </form>
         ) : null}
+        </div>
 
         {activeChips.length > 0 ? (
           <div
@@ -664,7 +739,7 @@ export function SearchFiltersPanel({
             )}
           </p>
           {activeChips.length > 0 || hasNonDefaultSort(appliedFilters) ? (
-            <Button variant="ghost" size="sm" onClick={onClearAll}>
+            <Button variant="ghost" size="sm" onClick={handleClearAllClick}>
               <FilterX size={15} aria-hidden="true" />
               Reset Filters
             </Button>

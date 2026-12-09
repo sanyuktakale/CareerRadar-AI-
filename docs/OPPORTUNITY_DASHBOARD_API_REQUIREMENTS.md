@@ -38,14 +38,23 @@ Until these endpoints exist, the frontend displays isolated sample data from `fr
 
 Supports server-side filtering, search, and pagination while returning `camelCase` JSON matching `CamelModel`.
 
-#### Query Parameters (all optional)
-- `q` (`string`): Case-insensitive keyword match across `title`, `companyName`, `location`, `requiredSkills`, and `eligibility`
-- `trackId` (`string`): Filter by career track slug (e.g. `frontend-eng`, `fullstack-ai`, `product-data`)
+#### Query Parameters (all optional — 16 parameters aligned with `backend/app/api/routes/opportunities.py` & `docs/api-documentation.md`)
+- `q` (`string`, max 120): Case-insensitive keyword match across `title`, `companyName`, `location`, `domain`, `eligibility`, `summary`, `sourceName`, and `requiredSkills`
+- `trackId` (`string`, `^[a-z0-9-]+$`, 1–64): Filter by career track slug
+- `domain` (`string`, max 80): Case-insensitive match on `domain`
+- `role` (`string`, max 120): Case-insensitive match on `title` and `summary`
+- `skill` (`string`, max 120): Single or comma-separated skills matched against `requiredSkills`
+- `location` (`string`, max 120): Case-insensitive match on `location`
 - `workMode` (`"Remote" | "Hybrid" | "On-site"`)
 - `opportunityType` (`"Internship" | "Full-Time" | "Co-op" | "Apprenticeship"`)
+- `compensationType` (`"paid" | "unpaid"`)
+- `duration` (`string`, max 80): Case-insensitive match on `duration`
+- `company` (`string`, max 120): Case-insensitive match on `companyName`
 - `verificationStatus` (`"Verified" | "Official Source" | "Pending Verification"`)
-- `page` (`integer`, default `1`, `>= 1`)
+- `page` (`integer`, default `1`, `1 <= page <= 1000`)
 - `pageSize` (`integer`, default `12`, `1 <= pageSize <= 50`)
+- `sortBy` (`"relevance" | "readinessFit" | "deadline" | "recent"`, default `"relevance"`)
+- `sortOrder` (`"asc" | "desc"`, default `"desc"`)
 
 #### Response Body (`200 OK`)
 

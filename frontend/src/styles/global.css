@@ -884,6 +884,7 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .cr-field--full {
@@ -1081,12 +1082,44 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cr-opp-mobile-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cr-opp-mobile-bar__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cr-opp-mobile-bar__title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.cr-opp-filters-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cr-opp-filters-header {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .cr-opp-filters {
@@ -1094,6 +1127,7 @@ textarea {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
+  min-width: 0;
 }
 
 .cr-opp-advanced-toggle-row {
@@ -1124,24 +1158,29 @@ textarea {
   border-radius: var(--radius-md);
   background-color: var(--color-bg);
   border: 1px solid var(--color-border);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cr-opp-advanced-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
 .cr-opp-sort-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
 .cr-opp-skills-filter {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .cr-opp-quick-skills {
@@ -1158,12 +1197,14 @@ textarea {
   flex-wrap: wrap;
   padding-top: 10px;
   border-top: 1px solid var(--color-border);
+  min-width: 0;
 }
 
 .cr-opp-form-status {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .cr-opp-active-chips {
@@ -1171,6 +1212,8 @@ textarea {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cr-opp-active-chips__label {
@@ -1533,6 +1576,20 @@ textarea {
   }
 }
 
+@media (max-width: 768px) {
+  .cr-opp-mobile-bar {
+    display: flex;
+  }
+
+  .cr-opp-filters-panel--collapsed {
+    display: none;
+  }
+
+  .cr-opp-filters-panel--open {
+    display: flex;
+  }
+}
+
 @media (max-width: 640px) {
   .cr-opp-filters {
     grid-template-columns: minmax(0, 1fr);
@@ -1544,6 +1601,15 @@ textarea {
 
   .cr-opp-sort-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cr-opp-form-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cr-opp-form-actions .cr-opp-card__actions {
+    justify-content: flex-end;
   }
 
   .cr-opp-sort-inline {

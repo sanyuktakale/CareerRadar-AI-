@@ -121,7 +121,7 @@ export function normalizeOpportunityQueryParams(
 
   if (typeof params.skill === 'string') {
     const cleanedSkills = normalizeSkillList(params.skill.split(',')).join(',');
-    const boundedSkill = cleanTextParam(cleanedSkills, 120);
+    const boundedSkill = cleanTextParam(cleanedSkills, 120)?.replace(/,+$/, '');
     if (boundedSkill) normalized.skill = boundedSkill;
   }
 
