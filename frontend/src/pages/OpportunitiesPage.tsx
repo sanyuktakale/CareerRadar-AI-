@@ -20,6 +20,7 @@ import { DataModeBanner } from '../components/ui/DataModeBanner';
 import { StatCard } from '../components/ui/StatCard';
 import { useCareerTracks } from '../hooks/useCareerTracks';
 import { useOpportunities } from '../hooks/useOpportunities';
+import { getRuntimeConfig } from '../services/config';
 import type { TracksServiceAdapter } from '../services/dashboardService';
 import type { OpportunityServiceAdapter } from '../services/opportunityService';
 import type {
@@ -32,6 +33,7 @@ import {
   createInitialFilters,
   filtersToApiQueryParams,
   hasAnyActiveFilter,
+  hasNonDefaultSort,
   isNotDisclosedCompensation,
   matchesOpportunityFilters,
   parseInitialPageFromUrl,
@@ -66,15 +68,22 @@ export function OpportunitiesPage({
   const [currentPage, setCurrentPage] = useState<number>(() =>
     parseInitialPageFromUrl(searchParams, adapter?.params),
   );
+  const runtimeConfig = getRuntimeConfig();
+  const isLiveConfigMode = Boolean(
+    !adapter?.loadLiveOpportunities &&
+      !runtimeConfig.useSampleData &&
+      runtimeConfig.apiBaseUrl,
+  );
   const [serverQueryActive, setServerQueryActive] = useState<boolean>(() => {
     const initialFilters = createInitialFilters(searchParams, adapter?.params);
     const initialPage = parseInitialPageFromUrl(searchParams, adapter?.params);
+    const hasCustomQuery =
+      hasAnyActiveFilter(initialFilters) ||
+      hasNonDefaultSort(initialFilters) ||
+      initialPage > 1;
     return (
       Boolean(adapter?.params) ||
-      hasAnyActiveFilter(initialFilters) ||
-      initialFilters.sortBy !== 'relevance' ||
-      initialFilters.sortOrder !== 'desc' ||
-      initialPage > 1
+      ((Boolean(adapter) || isLiveConfigMode) && hasCustomQuery)
     );
   });
   const serverPageSizeRef = useRef<number | undefined>(adapter?.params?.pageSize);
@@ -83,15 +92,10 @@ export function OpportunitiesPage({
     useState<OpportunityDetailItem | null>(null);
   const modalTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const resolvedPageSize = useMemo(() => {
-    if (pageSize !== undefined) {
-      return Math.max(1, Math.floor(pageSize));
-    }
-    if (serverPageSizeRef.current !== undefined) {
-      return Math.max(1, Math.floor(serverPageSizeRef.current));
-    }
-    return DEFAULT_PAGE_SIZE;
-  }, [pageSize]);
+  const resolvedPageSize =
+    pageSize !== undefined
+      ? Math.max(1, Math.floor(pageSize))
+      : Math.max(1, Math.floor(serverPageSizeRef.current ?? DEFAULT_PAGE_SIZE));
 
   const queryParams = useMemo<OpportunityQueryParams | undefined>(() => {
     if (!serverQueryActive) {
@@ -146,8 +150,12 @@ export function OpportunitiesPage({
 
   const allOpportunities = payload?.opportunities ?? [];
   const serverPagination = payload?.pagination;
+  const isLiveApiMode = Boolean(
+    payload?.meta.source === 'api' || isLiveConfigMode,
+  );
   const usesServerPagination = Boolean(
     serverQueryActive ||
+      isLiveApiMode ||
       (serverPagination && serverPagination.totalItems > allOpportunities.length),
   );
 

@@ -262,10 +262,13 @@ export function filtersToApiQueryParams(
     next.verificationStatus = filters.verificationStatus;
   }
 
-  if (filters.sortBy !== 'relevance' || baseParams?.sortBy) {
+  if (
+    filters.sortBy !== 'relevance' ||
+    filters.sortOrder !== 'desc' ||
+    baseParams?.sortBy ||
+    baseParams?.sortOrder
+  ) {
     next.sortBy = filters.sortBy;
-  }
-  if (filters.sortOrder !== 'desc' || baseParams?.sortOrder) {
     next.sortOrder = filters.sortOrder;
   }
 
@@ -325,6 +328,10 @@ export function hasAnyActiveFilter(filters: OpportunityFilterState): boolean {
     filters.company.trim() !== '' ||
     filters.verificationStatus !== 'all'
   );
+}
+
+export function hasNonDefaultSort(filters: OpportunityFilterState): boolean {
+  return filters.sortBy !== 'relevance' || filters.sortOrder !== 'desc';
 }
 
 export function isNotDisclosedCompensation(item: OpportunityDetailItem): boolean {

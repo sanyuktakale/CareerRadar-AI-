@@ -14,6 +14,7 @@ import type {
 import {
   INITIAL_OPPORTUNITY_FILTERS,
   matchesOpportunityFilters,
+  normalizeSkillList,
   parseSkillsInput,
   sortOpportunitiesList,
 } from '../utils/opportunityFilters';
@@ -78,10 +79,19 @@ export function isSafeApplicationUrl(rawUrl: string): boolean {
 }
 
 function cleanTextParam(value: string | undefined, maxLength: number): string | undefined {
-  if (!value) return undefined;
+  if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;
   return trimmed.slice(0, maxLength);
+}
+
+function cleanEnumParam<T extends string>(
+  value: T | string | undefined,
+  allowed: Set<T>,
+): T | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim() as T;
+  return allowed.has(trimmed) ? trimmed : undefined;
 }
 
 /**
@@ -109,26 +119,29 @@ export function normalizeOpportunityQueryParams(
   const role = cleanTextParam(params.role, 120);
   if (role) normalized.role = role;
 
-  const skill = cleanTextParam(params.skill, 120);
-  if (skill) normalized.skill = skill;
+  if (typeof params.skill === 'string') {
+    const cleanedSkills = normalizeSkillList(params.skill.split(',')).join(',');
+    const boundedSkill = cleanTextParam(cleanedSkills, 120);
+    if (boundedSkill) normalized.skill = boundedSkill;
+  }
 
   const location = cleanTextParam(params.location, 120);
   if (location) normalized.location = location;
 
-  if (params.workMode && ALLOWED_WORK_MODES.has(params.workMode)) {
-    normalized.workMode = params.workMode;
-  }
+  const workMode = cleanEnumParam(params.workMode, ALLOWED_WORK_MODES);
+  if (workMode) normalized.workMode = workMode;
 
-  if (params.opportunityType && ALLOWED_JOB_TYPES.has(params.opportunityType)) {
-    normalized.opportunityType = params.opportunityType;
-  }
+  const opportunityType = cleanEnumParam(
+    params.opportunityType,
+    ALLOWED_JOB_TYPES,
+  );
+  if (opportunityType) normalized.opportunityType = opportunityType;
 
-  if (
-    params.compensationType &&
-    ALLOWED_COMPENSATION_TYPE.has(params.compensationType)
-  ) {
-    normalized.compensationType = params.compensationType;
-  }
+  const compensationType = cleanEnumParam(
+    params.compensationType,
+    ALLOWED_COMPENSATION_TYPE,
+  );
+  if (compensationType) normalized.compensationType = compensationType;
 
   const duration = cleanTextParam(params.duration, 80);
   if (duration && duration !== 'all') normalized.duration = duration;
@@ -136,12 +149,11 @@ export function normalizeOpportunityQueryParams(
   const company = cleanTextParam(params.company, 120);
   if (company) normalized.company = company;
 
-  if (
-    params.verificationStatus &&
-    ALLOWED_VERIFICATION.has(params.verificationStatus)
-  ) {
-    normalized.verificationStatus = params.verificationStatus;
-  }
+  const verificationStatus = cleanEnumParam(
+    params.verificationStatus,
+    ALLOWED_VERIFICATION,
+  );
+  if (verificationStatus) normalized.verificationStatus = verificationStatus;
 
   if (typeof params.page === 'number' && Number.isFinite(params.page)) {
     normalized.page = Math.min(MAX_PAGE, Math.max(1, Math.floor(params.page)));
@@ -154,13 +166,11 @@ export function normalizeOpportunityQueryParams(
     );
   }
 
-  if (params.sortBy && ALLOWED_SORT_BY.has(params.sortBy)) {
-    normalized.sortBy = params.sortBy;
-  }
+  const sortBy = cleanEnumParam(params.sortBy, ALLOWED_SORT_BY);
+  if (sortBy) normalized.sortBy = sortBy;
 
-  if (params.sortOrder && ALLOWED_SORT_ORDER.has(params.sortOrder)) {
-    normalized.sortOrder = params.sortOrder;
-  }
+  const sortOrder = cleanEnumParam(params.sortOrder, ALLOWED_SORT_ORDER);
+  if (sortOrder) normalized.sortOrder = sortOrder;
 
   return normalized;
 }

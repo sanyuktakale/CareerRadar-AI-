@@ -220,4 +220,134 @@ describe('opportunityService', () => {
       result.opportunities.length,
     );
   });
+
+  it('normalizes and serializes each of the nine filter/sort params individually and in combinations', () => {
+    expect(buildOpportunityQueryString({ domain: '  AI/ML  ' })).toBe('?domain=AI%2FML');
+    expect(buildOpportunityQueryString({ role: '  AI/ML & C++  ' })).toBe('?role=AI%2FML+%26+C%2B%2B');
+    expect(buildOpportunityQueryString({ skill: ' React , TypeScript , react ' })).toBe('?skill=React%2CTypeScript');
+    expect(buildOpportunityQueryString({ location: 'San Francisco, CA' })).toBe('?location=San+Francisco%2C+CA');
+    expect(buildOpportunityQueryString({ compensationType: 'paid' })).toBe('?compensationType=paid');
+    expect(buildOpportunityQueryString({ duration: '12 weeks' })).toBe('?duration=12+weeks');
+    expect(buildOpportunityQueryString({ company: 'Northstar & Co.' })).toBe('?company=Northstar+%26+Co.');
+    expect(buildOpportunityQueryString({ sortBy: 'deadline' })).toBe('?sortBy=deadline');
+    expect(buildOpportunityQueryString({ sortOrder: 'asc' })).toBe('?sortOrder=asc');
+
+    // Combinations
+    expect(
+      buildOpportunityQueryString({ domain: 'Software Development', role: 'Frontend' }),
+    ).toBe('?domain=Software+Development&role=Frontend');
+
+    expect(
+      buildOpportunityQueryString({
+        domain: 'GenAI',
+        skill: 'React,Python',
+        location: 'New York',
+      }),
+    ).toBe('?domain=GenAI&skill=React%2CPython&location=New+York');
+
+    expect(
+      buildOpportunityQueryString({ role: 'Analytics', company: 'BrightPath' }),
+    ).toBe('?role=Analytics&company=BrightPath');
+
+    expect(
+      buildOpportunityQueryString({ compensationType: 'paid', duration: '16 weeks' }),
+    ).toBe('?compensationType=paid&duration=16+weeks');
+
+    // All 9 parameters together in arbitrary input property order -> deterministic output
+    const firstOrder = buildOpportunityQueryString({
+      sortOrder: 'asc',
+      company: 'Launchpad Tools',
+      domain: 'AI/ML',
+      role: 'Developer',
+      skill: 'Python,FastAPI',
+      location: 'Bengaluru',
+      compensationType: 'paid',
+      duration: 'Full-Time',
+      sortBy: 'readinessFit',
+    });
+    const secondOrder = buildOpportunityQueryString({
+      domain: 'AI/ML',
+      role: 'Developer',
+      skill: 'Python,FastAPI',
+      location: 'Bengaluru',
+      compensationType: 'paid',
+      duration: 'Full-Time',
+      company: 'Launchpad Tools',
+      sortBy: 'readinessFit',
+      sortOrder: 'asc',
+    });
+    expect(firstOrder).toBe(secondOrder);
+    expect(firstOrder).toBe(
+      '?domain=AI%2FML&role=Developer&skill=Python%2CFastAPI&location=Bengaluru&compensationType=paid&duration=Full-Time&company=Launchpad+Tools&sortBy=readinessFit&sortOrder=asc',
+    );
+  });
+
+  it('omits empty, whitespace, comma-only, and undefined query parameters safely', () => {
+    expect(
+      normalizeOpportunityQueryParams({
+        q: '   ',
+        domain: 'all',
+        role: '',
+        skill: ' , , ',
+        location: undefined,
+        compensationType: undefined,
+        duration: '  ',
+        company: '   ',
+        sortBy: undefined,
+        sortOrder: undefined,
+      }),
+    ).toEqual({});
+
+    expect(
+      buildOpportunityQueryString({
+        domain: '   ',
+        role: '',
+        skill: ' , ',
+        location: '',
+        company: undefined,
+      }),
+    ).toBe('');
+  });
+
+  it('filters and sorts sample opportunities deterministically across all nine parameters', async () => {
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: '',
+      useSampleData: true,
+    });
+
+    const filteredAllNine = await fetchOpportunitiesFeed({
+      params: {
+        domain: 'AI/ML',
+        role: 'AI/ML Developer',
+        skill: 'Python,FastAPI',
+        location: 'Bengaluru',
+        compensationType: 'paid',
+        duration: 'Full-Time',
+        company: 'Launchpad',
+        sortBy: 'readinessFit',
+        sortOrder: 'asc',
+        page: 1,
+        pageSize: 10,
+      },
+    });
+
+    expect(filteredAllNine.meta.source).toBe('sample');
+    expect(filteredAllNine.opportunities.map((o) => o.id)).toEqual([
+      'opp-fs-launchpad',
+    ]);
+
+    // Verify deterministic ascending vs descending readinessFit sorting in sample mode
+    const sortedAsc = await fetchOpportunitiesFeed({
+      params: { sortBy: 'readinessFit', sortOrder: 'asc', page: 1, pageSize: 12 },
+    });
+    const sortedDesc = await fetchOpportunitiesFeed({
+      params: { sortBy: 'readinessFit', sortOrder: 'desc', page: 1, pageSize: 12 },
+    });
+    expect(sortedAsc.opportunities[0].readinessFit).toBeLessThanOrEqual(
+      sortedAsc.opportunities[sortedAsc.opportunities.length - 1].readinessFit,
+    );
+    expect(sortedDesc.opportunities[0].readinessFit).toBeGreaterThanOrEqual(
+      sortedDesc.opportunities[sortedDesc.opportunities.length - 1].readinessFit,
+    );
+  });
 });

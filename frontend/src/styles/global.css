@@ -1132,6 +1132,12 @@ textarea {
   gap: 12px;
 }
 
+.cr-opp-sort-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .cr-opp-skills-filter {
   display: flex;
   flex-direction: column;
@@ -1533,6 +1539,10 @@ textarea {
   }
 
   .cr-opp-advanced-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cr-opp-sort-row {
     grid-template-columns: minmax(0, 1fr);
   }
 

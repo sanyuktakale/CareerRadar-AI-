@@ -15,6 +15,7 @@ import type {
   OpportunityFilterState,
   OpportunityJobType,
   OpportunitySortBy,
+  OpportunitySortOrder,
   OpportunityVerificationStatus,
   OpportunityWorkMode,
 } from '../../types/opportunity';
@@ -23,6 +24,7 @@ import {
   DURATION_FILTER_OPTIONS,
   QUICK_SKILL_SUGGESTIONS,
   getActiveFilterChips,
+  hasNonDefaultSort,
   normalizeSkillList,
   type ActiveFilterChip,
 } from '../../utils/opportunityFilters';
@@ -60,6 +62,11 @@ const SORT_OPTIONS: Array<{ value: OpportunitySortBy; label: string }> = [
   { value: 'readinessFit', label: 'Readiness Fit' },
   { value: 'deadline', label: 'Application Deadline' },
   { value: 'recent', label: 'Recently Checked' },
+];
+
+const SORT_ORDER_OPTIONS: Array<{ value: OpportunitySortOrder; label: string }> = [
+  { value: 'desc', label: 'Descending (Highest / Latest)' },
+  { value: 'asc', label: 'Ascending (Lowest / Earliest)' },
 ];
 
 interface SearchFiltersPanelProps {
@@ -114,8 +121,15 @@ export function SearchFiltersPanel({
     draftFilters.compensation !== appliedFilters.compensation ||
     draftFilters.duration !== appliedFilters.duration ||
     draftFilters.company.trim() !== appliedFilters.company.trim() ||
+    draftFilters.sortBy !== appliedFilters.sortBy ||
+    draftFilters.sortOrder !== appliedFilters.sortOrder ||
     draftFilters.skills.join(',').toLowerCase() !==
       appliedFilters.skills.join(',').toLowerCase();
+  const canClearOrReset =
+    activeChips.length > 0 ||
+    hasPendingDraftChanges ||
+    hasNonDefaultSort(appliedFilters) ||
+    hasNonDefaultSort(draftFilters);
 
   const handleAddSkill = () => {
     const trimmed = skillInput.trim();
@@ -331,27 +345,11 @@ export function SearchFiltersPanel({
               ) : null}
             </Button>
 
-            <div className="cr-opp-sort-inline">
-              <label htmlFor="opp-sort-filter" className="cr-field__label">
-                Sort By
-              </label>
-              <select
-                id="opp-sort-filter"
-                className="cr-select cr-select--compact"
-                value={draftFilters.sortBy}
-                onChange={(event) =>
-                  onInstantFilterChange({
-                    sortBy: event.target.value as OpportunitySortBy,
-                  })
-                }
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <span className="cr-field__hint">
+              {hasPendingDraftChanges
+                ? 'Filter or sort changes ready — click Apply Filters.'
+                : 'Refine by domain, role, skills, pay, duration, company, or sorting.'}
+            </span>
           </div>
         </div>
 
@@ -418,7 +416,7 @@ export function SearchFiltersPanel({
 
               <div className="cr-field">
                 <label htmlFor="opp-compensation-filter" className="cr-field__label">
-                  Compensation
+                  Compensation Type
                 </label>
                 <select
                   id="opp-compensation-filter"
@@ -475,6 +473,52 @@ export function SearchFiltersPanel({
                   placeholder="e.g. Northstar, SignalMesh..."
                   maxLength={120}
                 />
+              </div>
+            </div>
+
+            <div className="cr-opp-sort-row">
+              <div className="cr-field">
+                <label htmlFor="opp-sort-filter" className="cr-field__label">
+                  Sort By
+                </label>
+                <select
+                  id="opp-sort-filter"
+                  className="cr-select"
+                  value={draftFilters.sortBy}
+                  onChange={(event) =>
+                    onDraftChange({
+                      sortBy: event.target.value as OpportunitySortBy,
+                    })
+                  }
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="cr-field">
+                <label htmlFor="opp-sort-order-filter" className="cr-field__label">
+                  Sort Order
+                </label>
+                <select
+                  id="opp-sort-order-filter"
+                  className="cr-select"
+                  value={draftFilters.sortOrder}
+                  onChange={(event) =>
+                    onDraftChange({
+                      sortOrder: event.target.value as OpportunitySortOrder,
+                    })
+                  }
+                >
+                  {SORT_ORDER_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -568,7 +612,7 @@ export function SearchFiltersPanel({
                   variant="ghost"
                   size="sm"
                   onClick={onClearAll}
-                  disabled={activeChips.length === 0 && !hasPendingDraftChanges}
+                  disabled={!canClearOrReset}
                 >
                   <FilterX size={15} aria-hidden="true" />
                   Clear All
@@ -619,7 +663,7 @@ export function SearchFiltersPanel({
               </>
             )}
           </p>
-          {activeChips.length > 0 ? (
+          {activeChips.length > 0 || hasNonDefaultSort(appliedFilters) ? (
             <Button variant="ghost" size="sm" onClick={onClearAll}>
               <FilterX size={15} aria-hidden="true" />
               Reset Filters
