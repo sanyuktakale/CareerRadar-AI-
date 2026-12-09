@@ -1,8 +1,10 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpportunitiesPage } from '../pages/OpportunitiesPage';
+import * as apiClientModule from '../services/apiClient';
+import * as configModule from '../services/config';
 import type { CareerTrackOption } from '../types/career';
 import type {
   OpportunityFeedPayload,
@@ -79,6 +81,10 @@ const MOCK_FEED: OpportunityFeedPayload = {
 };
 
 describe('OpportunitiesPage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('displays loading state, renders cards safely, filters results, paginates, and manages details modal accessibility', async () => {
     const user = userEvent.setup();
 
@@ -605,5 +611,332 @@ describe('OpportunitiesPage', () => {
     expect(
       screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
     ).toBeInTheDocument();
+  });
+
+  it('supports combined advanced filters, skill tags, Apply Filters, removable active chips, Clear All, and empty results', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage pageSize={12} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /opportunity dashboard/i }),
+      ).toBeInTheDocument();
+    });
+
+    // All 9 sample opportunities load initially
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–9 of 9 opportunities'),
+    ).toBeInTheDocument();
+
+    // Filter by Domain (AI/ML) + Company + Skill tag, then Apply Filters
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'AI/ML');
+    await user.type(screen.getByLabelText(/^company$/i), 'Launchpad');
+    await user.type(screen.getByLabelText(/^skills$/i), 'FastAPI');
+    await user.click(screen.getByRole('button', { name: /add skill/i }));
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    expect(
+      screen.getByRole('heading', { name: /junior applied ai\/ml developer/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: /frontend software engineer intern/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
+
+    // Selected filters bar shows active chips; remove individual chips cleanly
+    expect(screen.getByText(/selected filters \(3\):/i)).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: /remove company: launchpad/i }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /remove domain: ai\/ml/i }),
+    );
+
+    // Remaining skill=FastAPI now matches both SignalMesh (GenAI) and Launchpad (AI/ML)
+    expect(
+      screen.getByRole('heading', { name: /full-stack ai engineering intern/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /junior applied ai\/ml developer/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–2 of 2 opportunities'),
+    ).toBeInTheDocument();
+
+    // Test Compensation = Not disclosed and Unpaid filters
+    await user.selectOptions(
+      screen.getByLabelText(/^compensation type$/i),
+      'not-disclosed',
+    );
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(
+      screen.getByRole('heading', { name: /no matching opportunities found/i }),
+    ).toBeInTheDocument();
+
+    // Clear All restores all 9 opportunities
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–9 of 9 opportunities'),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/^compensation type$/i), 'unpaid');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(
+      screen.getByRole('heading', { name: /product analytics & data science intern/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–1 of 1 opportunities'),
+    ).toBeInTheDocument();
+  });
+
+  it('hydrates filters from URL params and sends documented query params when Apply Filters triggers live API search', async () => {
+    const user = userEvent.setup();
+
+    const apiResponse: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunity Search',
+        note: 'Server filtered response.',
+        lastUpdated: '2026-12-06T12:00:00Z',
+      },
+      opportunities: [
+        {
+          ...MOCK_FEED.opportunities[0],
+          domain: 'Software Development',
+        },
+      ],
+      pagination: { page: 1, pageSize: 4, totalItems: 6, totalPages: 2 },
+    };
+
+    const secondApiResponse: OpportunityFeedPayload = {
+      ...apiResponse,
+      opportunities: [MOCK_FEED.opportunities[1]],
+      pagination: { page: 1, pageSize: 4, totalItems: 1, totalPages: 1 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn<
+        (
+          signal?: AbortSignal,
+          params?: OpportunityQueryParams,
+        ) => Promise<OpportunityFeedPayload>
+      >()
+      .mockResolvedValueOnce(apiResponse)
+      .mockResolvedValueOnce(secondApiResponse);
+
+    render(
+      <MemoryRouter
+        initialEntries={['/opportunities?domain=Software%20Development&company=Northstar']}
+      >
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={4} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Hydrated initial values match URL query params
+    expect(screen.getByLabelText(/^domain$/i)).toHaveValue('Software Development');
+    expect(screen.getByLabelText(/^company$/i)).toHaveValue('Northstar');
+    expect(loadLiveOpportunities.mock.calls[0][1]).toEqual({
+      domain: 'Software Development',
+      company: 'Northstar',
+      page: 1,
+      pageSize: 4,
+    });
+
+    // Add Location, Role, Duration, Skill, Sort By, Sort Order then click Apply Filters once
+    await user.type(screen.getByLabelText(/^location$/i), 'Remote');
+    await user.type(screen.getByLabelText(/job role/i), 'AI Engineer');
+    await user.selectOptions(screen.getByLabelText(/internship duration/i), 'Full-Time');
+    await user.click(screen.getByRole('button', { name: 'Python' }));
+    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'deadline');
+    await user.selectOptions(screen.getByLabelText(/^sort order$/i), 'asc');
+    // Draft edits do NOT trigger premature API requests before Apply Filters
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(2);
+    });
+
+    expect(loadLiveOpportunities.mock.calls[1][1]).toEqual({
+      domain: 'Software Development',
+      company: 'Northstar',
+      location: 'Remote',
+      role: 'AI Engineer',
+      duration: 'Full-Time',
+      skill: 'Python',
+      sortBy: 'deadline',
+      sortOrder: 'asc',
+      page: 1,
+      pageSize: 4,
+    });
+    expect(
+      screen.getByRole('heading', { name: /backend & ai engineer/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('dispatches server GET requests in live apiRequest mode and when totalItems <= pageSize without premature draft requests', async () => {
+    const user = userEvent.setup();
+
+    // Case A: meta.source === 'api' with totalItems (2) <= pageSize (4)
+    const smallLivePage: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunity Search',
+        note: 'Live API results.',
+        lastUpdated: '2026-12-09T10:00:00Z',
+      },
+      opportunities: [MOCK_FEED.opportunities[0], MOCK_FEED.opportunities[1]],
+      pagination: { page: 1, pageSize: 4, totalItems: 2, totalPages: 1 },
+    };
+
+    const filteredLivePage: OpportunityFeedPayload = {
+      ...smallLivePage,
+      opportunities: [MOCK_FEED.opportunities[2]],
+      pagination: { page: 1, pageSize: 4, totalItems: 1, totalPages: 1 },
+    };
+
+    const resetLivePage: OpportunityFeedPayload = smallLivePage;
+
+    const loadLiveOpportunities = vi
+      .fn<
+        (
+          signal?: AbortSignal,
+          params?: OpportunityQueryParams,
+        ) => Promise<OpportunityFeedPayload>
+      >()
+      .mockResolvedValueOnce(smallLivePage)
+      .mockResolvedValueOnce(filteredLivePage)
+      .mockResolvedValueOnce(resetLivePage);
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <OpportunitiesPage adapter={{ loadLiveOpportunities }} pageSize={4} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+
+    // Edit draft filters + sort controls; no request fires before clicking Apply Filters
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'Data Science');
+    await user.type(screen.getByLabelText(/job role/i), 'Analytics');
+    await user.type(screen.getByLabelText(/^location$/i), 'Chicago');
+    await user.selectOptions(screen.getByLabelText(/^compensation type$/i), 'paid');
+    await user.selectOptions(screen.getByLabelText(/internship duration/i), '6 months');
+    await user.type(screen.getByLabelText(/^company$/i), 'CivicMetric');
+    await user.type(screen.getByLabelText(/^skills$/i), 'SQL');
+    await user.click(screen.getByRole('button', { name: /add skill/i }));
+    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'readinessFit');
+    await user.selectOptions(screen.getByLabelText(/^sort order$/i), 'asc');
+
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+
+    // Apply Filters dispatches a server query even though totalItems (2) <= pageSize (4)
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(2);
+    });
+    expect(loadLiveOpportunities.mock.calls[1][1]).toEqual({
+      domain: 'Data Science',
+      role: 'Analytics',
+      skill: 'SQL',
+      location: 'Chicago',
+      compensationType: 'paid',
+      duration: '6 months',
+      company: 'CivicMetric',
+      sortBy: 'readinessFit',
+      sortOrder: 'asc',
+      page: 1,
+      pageSize: 4,
+    });
+    expect(
+      screen.getByRole('heading', { name: /product analytics co-op/i }),
+    ).toBeInTheDocument();
+
+    // Clear All resets all 9 fields + sorting and dispatches clean server GET
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(3);
+    });
+    expect(loadLiveOpportunities.mock.calls[2][1]).toEqual({
+      page: 1,
+      pageSize: 4,
+    });
+    expect(screen.getByLabelText(/^domain$/i)).toHaveValue('all');
+    expect(screen.getByLabelText(/job role/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^location$/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^compensation type$/i)).toHaveValue('all');
+    expect(screen.getByLabelText(/internship duration/i)).toHaveValue('all');
+    expect(screen.getByLabelText(/^company$/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^sort by$/i)).toHaveValue('relevance');
+    expect(screen.getByLabelText(/^sort order$/i)).toHaveValue('desc');
+
+    unmount();
+
+    // Case B: Default apiRequest live mode (VITE_USE_SAMPLE_DATA=false + apiBaseUrl) with totalItems <= pageSize
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: 'http://127.0.0.1:8000',
+      useSampleData: false,
+    });
+
+    const apiRequestSpy = vi
+      .spyOn(apiClientModule, 'apiRequest')
+      .mockImplementation(async (path: string) => {
+        if (path === '/api/v1/tracks') {
+          return [{ id: 'frontend-eng', label: 'Frontend Engineering' }];
+        }
+        return {
+          meta: {
+            source: 'sample',
+            label: 'Sample Opportunity Catalog',
+            note: 'DB starter rows.',
+            lastUpdated: '2026-12-09T10:00:00Z',
+          },
+          opportunities: [MOCK_FEED.opportunities[0]],
+          pagination: { page: 1, pageSize: 12, totalItems: 1, totalPages: 1 },
+        };
+      });
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'AI/ML');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(apiRequestSpy).toHaveBeenCalledWith(
+        '/api/v1/opportunities?domain=AI%2FML&page=1&pageSize=12',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
   });
 });

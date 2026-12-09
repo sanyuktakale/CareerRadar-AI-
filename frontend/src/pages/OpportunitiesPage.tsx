@@ -1,37 +1,47 @@
 import {
-  AlertCircle,
   Briefcase,
-  CheckCircle2,
   Compass,
-  FilterX,
   Globe,
   RefreshCw,
-  Search,
   ShieldCheck,
 } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   DashboardLayout,
   type DashboardSectionKey,
 } from '../components/layout/DashboardLayout';
 import { OpportunityCard } from '../components/opportunities/OpportunityCard';
 import { OpportunityDetailsModal } from '../components/opportunities/OpportunityDetailsModal';
+import { SearchFiltersPanel } from '../components/opportunities/SearchFiltersPanel';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Card, CardBody } from '../components/ui/Card';
 import { DataModeBanner } from '../components/ui/DataModeBanner';
 import { StatCard } from '../components/ui/StatCard';
 import { useCareerTracks } from '../hooks/useCareerTracks';
 import { useOpportunities } from '../hooks/useOpportunities';
+import { getRuntimeConfig } from '../services/config';
 import type { TracksServiceAdapter } from '../services/dashboardService';
 import type { OpportunityServiceAdapter } from '../services/opportunityService';
 import type {
   OpportunityDetailItem,
-  OpportunityJobType,
+  OpportunityFilterState,
   OpportunityQueryParams,
-  OpportunityVerificationStatus,
-  OpportunityWorkMode,
 } from '../types/opportunity';
+import {
+  cloneInitialFilters,
+  createInitialFilters,
+  filtersToApiQueryParams,
+  hasAnyActiveFilter,
+  hasNonDefaultSort,
+  isNotDisclosedCompensation,
+  matchesOpportunityFilters,
+  parseInitialPageFromUrl,
+  removeFilterChip,
+  serializeFiltersToUrlSearchParams,
+  sortOpportunitiesList,
+  type ActiveFilterChip,
+} from '../utils/opportunityFilters';
 
 interface OpportunitiesPageProps {
   adapter?: OpportunityServiceAdapter;
@@ -41,117 +51,69 @@ interface OpportunitiesPageProps {
 
 const DEFAULT_PAGE_SIZE = 4;
 
-const WORK_MODE_OPTIONS: OpportunityWorkMode[] = ['Remote', 'Hybrid', 'On-site'];
-const JOB_TYPE_OPTIONS: OpportunityJobType[] = [
-  'Internship',
-  'Full-Time',
-  'Co-op',
-  'Apprenticeship',
-];
-const VERIFICATION_OPTIONS: OpportunityVerificationStatus[] = [
-  'Verified',
-  'Official Source',
-  'Pending Verification',
-];
-
 export function OpportunitiesPage({
   adapter,
   tracksAdapter,
   pageSize,
 }: OpportunitiesPageProps) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [searchQuery, setSearchQuery] = useState<string>(
-    () => adapter?.params?.q ?? '',
+  const [appliedFilters, setAppliedFilters] = useState<OpportunityFilterState>(() =>
+    createInitialFilters(searchParams, adapter?.params),
   );
-  const [selectedTrack, setSelectedTrack] = useState<string>(
-    () => adapter?.params?.trackId ?? 'all',
-  );
-  const [selectedWorkMode, setSelectedWorkMode] = useState<string>(
-    () => adapter?.params?.workMode ?? 'all',
-  );
-  const [selectedJobType, setSelectedJobType] = useState<string>(
-    () => adapter?.params?.opportunityType ?? 'all',
-  );
-  const [selectedVerification, setSelectedVerification] = useState<string>(
-    () => adapter?.params?.verificationStatus ?? 'all',
+  const [draftFilters, setDraftFilters] = useState<OpportunityFilterState>(() =>
+    createInitialFilters(searchParams, adapter?.params),
   );
   const [currentPage, setCurrentPage] = useState<number>(() =>
-    Math.max(1, Math.floor(adapter?.params?.page ?? 1)),
+    parseInitialPageFromUrl(searchParams, adapter?.params),
   );
-  const [serverQueryActive, setServerQueryActive] = useState<boolean>(
-    Boolean(adapter?.params),
+  const runtimeConfig = getRuntimeConfig();
+  const isLiveConfigMode = Boolean(
+    !adapter?.loadLiveOpportunities &&
+      !runtimeConfig.useSampleData &&
+      runtimeConfig.apiBaseUrl,
   );
+  const [serverQueryActive, setServerQueryActive] = useState<boolean>(() => {
+    const initialFilters = createInitialFilters(searchParams, adapter?.params);
+    const initialPage = parseInitialPageFromUrl(searchParams, adapter?.params);
+    const hasCustomQuery =
+      hasAnyActiveFilter(initialFilters) ||
+      hasNonDefaultSort(initialFilters) ||
+      initialPage > 1;
+    return (
+      Boolean(adapter?.params) ||
+      ((Boolean(adapter) || isLiveConfigMode) && hasCustomQuery)
+    );
+  });
   const serverPageSizeRef = useRef<number | undefined>(adapter?.params?.pageSize);
 
   const [selectedOpportunity, setSelectedOpportunity] =
     useState<OpportunityDetailItem | null>(null);
   const modalTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const resolvedPageSize = useMemo(() => {
-    if (pageSize !== undefined) {
-      return Math.max(1, Math.floor(pageSize));
-    }
-    if (serverPageSizeRef.current !== undefined) {
-      return Math.max(1, Math.floor(serverPageSizeRef.current));
-    }
-    return DEFAULT_PAGE_SIZE;
-  }, [pageSize]);
+  const resolvedPageSize =
+    pageSize !== undefined
+      ? Math.max(1, Math.floor(pageSize))
+      : Math.max(1, Math.floor(serverPageSizeRef.current ?? DEFAULT_PAGE_SIZE));
 
   const queryParams = useMemo<OpportunityQueryParams | undefined>(() => {
     if (!serverQueryActive) {
       return adapter?.params;
     }
 
-    const params: OpportunityQueryParams = {
-      ...adapter?.params,
-      page: currentPage,
-      pageSize: resolvedPageSize,
-    };
-
-    const trimmedSearch = searchQuery.trim();
-    if (trimmedSearch) {
-      params.q = trimmedSearch;
-    } else {
-      delete params.q;
-    }
-
-    if (selectedTrack !== 'all') {
-      params.trackId = selectedTrack;
-    } else {
-      delete params.trackId;
-    }
-
-    if (selectedWorkMode !== 'all') {
-      params.workMode = selectedWorkMode as OpportunityWorkMode;
-    } else {
-      delete params.workMode;
-    }
-
-    if (selectedJobType !== 'all') {
-      params.opportunityType = selectedJobType as OpportunityJobType;
-    } else {
-      delete params.opportunityType;
-    }
-
-    if (selectedVerification !== 'all') {
-      params.verificationStatus =
-        selectedVerification as OpportunityVerificationStatus;
-    } else {
-      delete params.verificationStatus;
-    }
-
-    return params;
+    return filtersToApiQueryParams(
+      appliedFilters,
+      currentPage,
+      resolvedPageSize,
+      adapter?.params,
+    );
   }, [
     adapter?.params,
     serverQueryActive,
+    appliedFilters,
     currentPage,
     resolvedPageSize,
-    searchQuery,
-    selectedTrack,
-    selectedWorkMode,
-    selectedJobType,
-    selectedVerification,
   ]);
 
   const effectiveAdapter = useMemo<OpportunityServiceAdapter | undefined>(() => {
@@ -188,8 +150,12 @@ export function OpportunitiesPage({
 
   const allOpportunities = payload?.opportunities ?? [];
   const serverPagination = payload?.pagination;
+  const isLiveApiMode = Boolean(
+    payload?.meta.source === 'api' || isLiveConfigMode,
+  );
   const usesServerPagination = Boolean(
     serverQueryActive ||
+      isLiveApiMode ||
       (serverPagination && serverPagination.totalItems > allOpportunities.length),
   );
 
@@ -203,70 +169,35 @@ export function OpportunitiesPage({
 
   const filteredOpportunities = useMemo(() => {
     if (usesServerPagination) {
+      if (appliedFilters.compensation === 'not-disclosed') {
+        return allOpportunities.filter(isNotDisclosedCompensation);
+      }
       return allOpportunities;
     }
 
-    const query = searchQuery.trim().toLowerCase();
+    const matched = allOpportunities.filter((item) =>
+      matchesOpportunityFilters(item, appliedFilters),
+    );
+    return sortOpportunitiesList(
+      matched,
+      appliedFilters.sortBy,
+      appliedFilters.sortOrder,
+      appliedFilters.q,
+    );
+  }, [usesServerPagination, allOpportunities, appliedFilters]);
 
-    return allOpportunities.filter((item) => {
-      if (selectedTrack !== 'all' && item.trackId !== selectedTrack) {
-        return false;
-      }
-      if (selectedWorkMode !== 'all' && item.workMode !== selectedWorkMode) {
-        return false;
-      }
-      if (selectedJobType !== 'all' && item.opportunityType !== selectedJobType) {
-        return false;
-      }
-      if (
-        selectedVerification !== 'all' &&
-        item.verificationStatus !== selectedVerification
-      ) {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
+  const hasActiveFilters = hasAnyActiveFilter(appliedFilters);
+  const isClientRefiningCompensation =
+    usesServerPagination && appliedFilters.compensation === 'not-disclosed';
 
-      const haystack = [
-        item.title,
-        item.companyName,
-        item.location,
-        item.workMode,
-        item.opportunityType,
-        item.eligibility,
-        item.sourceName,
-        ...item.requiredSkills,
-      ]
-        .join(' ')
-        .toLowerCase();
-
-      return haystack.includes(query);
-    });
-  }, [
-    usesServerPagination,
-    allOpportunities,
-    searchQuery,
-    selectedTrack,
-    selectedWorkMode,
-    selectedJobType,
-    selectedVerification,
-  ]);
-
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    selectedTrack !== 'all' ||
-    selectedWorkMode !== 'all' ||
-    selectedJobType !== 'all' ||
-    selectedVerification !== 'all';
-
-  const totalMatchingCount = usesServerPagination
-    ? (serverPagination?.totalItems ?? allOpportunities.length)
-    : filteredOpportunities.length;
+  const totalMatchingCount =
+    usesServerPagination && !isClientRefiningCompensation
+      ? (serverPagination?.totalItems ?? filteredOpportunities.length)
+      : filteredOpportunities.length;
 
   const totalPages = Math.max(
     1,
-    usesServerPagination
+    usesServerPagination && !isClientRefiningCompensation
       ? (serverPagination?.totalPages ??
           Math.ceil(totalMatchingCount / resolvedPageSize))
       : Math.ceil(filteredOpportunities.length / resolvedPageSize),
@@ -274,13 +205,26 @@ export function OpportunitiesPage({
   const effectivePage = usesServerPagination
     ? Math.max(
         1,
-        Math.min(serverQueryActive ? currentPage : (serverPagination?.page ?? currentPage), totalPages),
+        Math.min(
+          serverQueryActive ? currentPage : (serverPagination?.page ?? currentPage),
+          totalPages,
+        ),
       )
     : Math.max(1, Math.min(currentPage, totalPages));
   const startIndex = (effectivePage - 1) * resolvedPageSize;
   const paginatedOpportunities = usesServerPagination
-    ? allOpportunities
+    ? filteredOpportunities
     : filteredOpportunities.slice(startIndex, startIndex + resolvedPageSize);
+
+  useEffect(() => {
+    const nextUrlParams = serializeFiltersToUrlSearchParams(
+      appliedFilters,
+      effectivePage,
+    );
+    if (nextUrlParams.toString() !== searchParams.toString()) {
+      setSearchParams(nextUrlParams, { replace: true });
+    }
+  }, [appliedFilters, effectivePage, searchParams, setSearchParams]);
 
   const summaryStats = useMemo(() => {
     const totalCount =
@@ -326,11 +270,39 @@ export function OpportunitiesPage({
     await Promise.all([refreshOpportunities(), refreshTracks()]);
   };
 
-  const activateServerQueryOnFilterChange = () => {
+  const handleInstantFilterChange = (patch: Partial<OpportunityFilterState>) => {
+    setDraftFilters((prev) => ({ ...prev, ...patch }));
+    setAppliedFilters((prev) => ({ ...prev, ...patch }));
+    setCurrentPage(1);
     if (usesServerPagination) {
       setServerQueryActive(true);
     }
+  };
+
+  const handleDraftChange = (patch: Partial<OpportunityFilterState>) => {
+    setDraftFilters((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleApplyFilters = (overrideSkills?: string[]) => {
+    const nextFilters: OpportunityFilterState = {
+      ...draftFilters,
+      ...(overrideSkills ? { skills: overrideSkills } : {}),
+    };
+    setDraftFilters(nextFilters);
+    setAppliedFilters(nextFilters);
     setCurrentPage(1);
+    if (usesServerPagination) {
+      setServerQueryActive(true);
+    }
+  };
+
+  const handleRemoveChip = (chip: ActiveFilterChip) => {
+    setDraftFilters((prev) => removeFilterChip(prev, chip));
+    setAppliedFilters((prev) => removeFilterChip(prev, chip));
+    setCurrentPage(1);
+    if (usesServerPagination) {
+      setServerQueryActive(true);
+    }
   };
 
   const handlePageSelect = (targetPage: number) => {
@@ -345,11 +317,8 @@ export function OpportunitiesPage({
   };
 
   const resetAllFilters = () => {
-    setSearchQuery('');
-    setSelectedTrack('all');
-    setSelectedWorkMode('all');
-    setSelectedJobType('all');
-    setSelectedVerification('all');
+    setDraftFilters(cloneInitialFilters());
+    setAppliedFilters(cloneInitialFilters());
     setCurrentPage(1);
     if (usesServerPagination) {
       setServerQueryActive(true);
@@ -420,20 +389,23 @@ export function OpportunitiesPage({
     );
   }
 
-  const activeResponsePage = usesServerPagination
-    ? Math.max(1, Math.min(serverPagination?.page ?? effectivePage, totalPages))
-    : effectivePage;
-  const activeResponsePageSize = usesServerPagination
-    ? (serverPagination?.pageSize ?? resolvedPageSize)
-    : resolvedPageSize;
+  const activeResponsePage =
+    usesServerPagination && !isClientRefiningCompensation
+      ? Math.max(1, Math.min(serverPagination?.page ?? effectivePage, totalPages))
+      : effectivePage;
+  const activeResponsePageSize =
+    usesServerPagination && !isClientRefiningCompensation
+      ? (serverPagination?.pageSize ?? resolvedPageSize)
+      : resolvedPageSize;
   const displayStartIndex = (activeResponsePage - 1) * activeResponsePageSize;
   const rangeStart =
-    totalMatchingCount === 0 || allOpportunities.length === 0
+    totalMatchingCount === 0 || paginatedOpportunities.length === 0
       ? 0
       : displayStartIndex + 1;
-  const rangeEnd = usesServerPagination
-    ? Math.min(displayStartIndex + allOpportunities.length, totalMatchingCount)
-    : Math.min(startIndex + resolvedPageSize, totalMatchingCount);
+  const rangeEnd =
+    usesServerPagination && !isClientRefiningCompensation
+      ? Math.min(displayStartIndex + allOpportunities.length, totalMatchingCount)
+      : Math.min(startIndex + resolvedPageSize, totalMatchingCount);
 
   const trackAlignmentHint = tracksError
     ? 'Career track metadata unavailable'
@@ -512,169 +484,23 @@ export function OpportunitiesPage({
         />
       </section>
 
-      <Card>
-        <CardBody className="cr-opp-filters-wrap">
-          {tracksError ? (
-            <div className="cr-alert cr-alert--error" role="alert">
-              <AlertCircle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
-              <div style={{ flex: 1 }}>
-                <strong>Unable to load career tracks:</strong> {tracksError}
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void refreshTracks()}
-              >
-                <RefreshCw size={14} aria-hidden="true" />
-                Retry Tracks
-              </Button>
-            </div>
-          ) : null}
-
-          <div className="cr-opp-filters">
-            <div className="cr-field cr-opp-filters__search">
-              <label htmlFor="opp-search" className="cr-field__label">
-                Search opportunities
-              </label>
-              <div className="cr-opp-search-box">
-                <Search size={16} aria-hidden="true" className="cr-opp-search-icon" />
-                <input
-                  id="opp-search"
-                  type="search"
-                  className="cr-input cr-opp-search-input"
-                  value={searchQuery}
-                  onChange={(event) => {
-                    setSearchQuery(event.target.value);
-                    activateServerQueryOnFilterChange();
-                  }}
-                  placeholder="Role, company, skill, or location..."
-                />
-              </div>
-            </div>
-
-            <div className="cr-field">
-              <label htmlFor="opp-track-filter" className="cr-field__label">
-                Career Track
-              </label>
-              <select
-                id="opp-track-filter"
-                className="cr-select"
-                value={selectedTrack}
-                disabled={Boolean(tracksError) || (isTracksLoading && tracks.length === 0)}
-                aria-busy={isTracksLoading}
-                onChange={(event) => {
-                  setSelectedTrack(event.target.value);
-                  activateServerQueryOnFilterChange();
-                }}
-              >
-                {tracksError ? (
-                  <option value="all">Career tracks unavailable</option>
-                ) : isTracksLoading && tracks.length === 0 ? (
-                  <option value="all">Loading career tracks...</option>
-                ) : (
-                  <>
-                    <option value="all">All Tracks</option>
-                    {tracks.map((track) => (
-                      <option key={track.id} value={track.id}>
-                        {track.label}
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
-              {isTracksLoading ? (
-                <span role="status" className="cr-field__hint">
-                  Loading career tracks...
-                </span>
-              ) : null}
-            </div>
-
-            <div className="cr-field">
-              <label htmlFor="opp-mode-filter" className="cr-field__label">
-                Work Mode
-              </label>
-              <select
-                id="opp-mode-filter"
-                className="cr-select"
-                value={selectedWorkMode}
-                onChange={(event) => {
-                  setSelectedWorkMode(event.target.value);
-                  activateServerQueryOnFilterChange();
-                }}
-              >
-                <option value="all">All Modes</option>
-                {WORK_MODE_OPTIONS.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {mode}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="cr-field">
-              <label htmlFor="opp-type-filter" className="cr-field__label">
-                Opportunity Type
-              </label>
-              <select
-                id="opp-type-filter"
-                className="cr-select"
-                value={selectedJobType}
-                onChange={(event) => {
-                  setSelectedJobType(event.target.value);
-                  activateServerQueryOnFilterChange();
-                }}
-              >
-                <option value="all">All Types</option>
-                {JOB_TYPE_OPTIONS.map((jobType) => (
-                  <option key={jobType} value={jobType}>
-                    {jobType}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="cr-field">
-              <label htmlFor="opp-verification-filter" className="cr-field__label">
-                Verification Status
-              </label>
-              <select
-                id="opp-verification-filter"
-                className="cr-select"
-                value={selectedVerification}
-                onChange={(event) => {
-                  setSelectedVerification(event.target.value);
-                  activateServerQueryOnFilterChange();
-                }}
-              >
-                <option value="all">All Statuses</option>
-                {VERIFICATION_OPTIONS.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="cr-opp-results-bar">
-            <p className="cr-opp-results-count">
-              Showing <strong>{rangeStart}</strong>–<strong>{rangeEnd}</strong> of{' '}
-              <strong>{totalMatchingCount}</strong> opportunities
-            </p>
-            {hasActiveFilters ? (
-              <Button variant="ghost" size="sm" onClick={resetAllFilters}>
-                <FilterX size={15} aria-hidden="true" />
-                Reset Filters
-              </Button>
-            ) : (
-              <span className="cr-opp-verified-note">
-                <CheckCircle2 size={14} aria-hidden="true" />
-                Direct external application links checked for valid HTTP/HTTPS URLs
-              </span>
-            )}
-          </div>
-        </CardBody>
-      </Card>
+      <SearchFiltersPanel
+        draftFilters={draftFilters}
+        appliedFilters={appliedFilters}
+        tracks={tracks}
+        isTracksLoading={isTracksLoading}
+        tracksError={tracksError}
+        onRetryTracks={() => void refreshTracks()}
+        onInstantFilterChange={handleInstantFilterChange}
+        onDraftChange={handleDraftChange}
+        onApplyFilters={handleApplyFilters}
+        onClearAll={resetAllFilters}
+        onRemoveChip={handleRemoveChip}
+        rangeStart={rangeStart}
+        rangeEnd={rangeEnd}
+        totalMatchingCount={totalMatchingCount}
+        isLoadingResults={isOpportunitiesLoading}
+      />
 
       {paginatedOpportunities.length === 0 ? (
         <Card>
@@ -688,7 +514,6 @@ export function OpportunitiesPage({
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {hasActiveFilters ? (
                 <Button variant="secondary" onClick={resetAllFilters}>
-                  <FilterX size={15} aria-hidden="true" />
                   Clear All Filters
                 </Button>
               ) : null}
@@ -701,7 +526,7 @@ export function OpportunitiesPage({
         </Card>
       ) : (
         <>
-          <div className="cr-opp-grid">
+          <div className="cr-opp-grid" aria-busy={isOpportunitiesLoading}>
             {paginatedOpportunities.map((opportunity) => (
               <OpportunityCard
                 key={opportunity.id}

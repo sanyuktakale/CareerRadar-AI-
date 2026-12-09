@@ -1,15 +1,15 @@
 import type { OpportunityFeedPayload } from '../types/opportunity';
 
 /**
- * Isolated sample dataset for the Opportunity Dashboard while dedicated
- * backend opportunity discovery & bookmarking endpoints are pending.
+ * Isolated sample dataset for the Opportunity Dashboard while running in
+ * Sample Data Mode (`VITE_USE_SAMPLE_DATA=true`).
  */
 export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
   meta: {
     source: 'sample',
     label: 'Sample Opportunity Feed',
-    note: 'Displaying sample opportunity listings. Dedicated backend discovery & save endpoints are documented in docs/OPPORTUNITY_DASHBOARD_API_REQUIREMENTS.md.',
-    lastUpdated: 'Sample Snapshot',
+    note: 'Displaying isolated sample opportunity listings. Configure VITE_USE_SAMPLE_DATA=false to query the FastAPI /api/v1/opportunities endpoint.',
+    lastUpdated: '2026-12-06T12:00:00Z',
   },
   opportunities: [
     {
@@ -36,6 +36,10 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Collaborate with product designers on WCAG keyboard navigation.',
       ],
       requiredSkills: ['React', 'TypeScript', 'CSS', 'Vitest'],
+      domain: 'Software Development',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T12:00:00Z',
     },
     {
       id: 'opp-ui-canvasflow',
@@ -61,6 +65,10 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Partner with frontend engineers to reduce bundle size.',
       ],
       requiredSkills: ['React', 'TypeScript', 'Design Systems', 'Accessibility'],
+      domain: 'Frontend & UI Engineering',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T11:30:00Z',
     },
     {
       id: 'opp-fe-veridian',
@@ -85,6 +93,10 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Participate in weekly peer code reviews.',
       ],
       requiredSkills: ['React', 'TypeScript', 'REST APIs', 'Git'],
+      domain: 'Software Development',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T11:00:00Z',
     },
     {
       id: 'opp-fs-signalmesh',
@@ -103,13 +115,17 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
       applicationUrl: 'https://example.com/jobs/signalmesh-fullstack-ai',
       readinessFit: 75,
       summary:
-        'Build student workflow tooling combining React interfaces with FastAPI services and structured evaluation pipelines.',
+        'Build student workflow tooling combining React interfaces with FastAPI services and GenAI evaluation pipelines.',
       responsibilities: [
         'Create interactive evaluation views in React and TypeScript.',
         'Develop FastAPI endpoints and Pydantic schemas.',
         'Write end-to-end verification tests across frontend and API layers.',
       ],
       requiredSkills: ['React', 'Python', 'FastAPI', 'SQL'],
+      domain: 'GenAI',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T10:45:00Z',
     },
     {
       id: 'opp-fs-orbit',
@@ -134,17 +150,21 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Document API contracts for cross-team handoffs.',
       ],
       requiredSkills: ['TypeScript', 'Python', 'PostgreSQL', 'REST APIs'],
+      domain: 'EdTech & Learning Platforms',
+      isPaid: null,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T10:15:00Z',
     },
     {
       id: 'opp-pd-brightpath',
       trackId: 'product-data',
-      title: 'Product Analytics Intern',
+      title: 'Product Analytics & Data Science Intern',
       companyName: 'BrightPath Learning',
       location: 'Austin, TX',
       workMode: 'Remote',
       opportunityType: 'Internship',
-      compensation: '$32 / hr',
-      duration: '12 weeks',
+      compensation: 'Unpaid (Academic Credit)',
+      duration: '8 weeks',
       eligibility: 'BS/MS students in CS, Data Science, or Statistics',
       applicationDeadline: '2027-02-20',
       sourceName: 'BrightPath Official Careers',
@@ -159,6 +179,10 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Partner with PMs to size A/B experiment impact.',
       ],
       requiredSkills: ['SQL', 'Experiment Design', 'Data Storytelling', 'Python'],
+      domain: 'Data Science',
+      isPaid: false,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T09:45:00Z',
     },
     {
       id: 'opp-pd-metrics',
@@ -183,6 +207,10 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Present weekly insights to stakeholder teams.',
       ],
       requiredSkills: ['SQL', 'Spreadsheets', 'KPI Definition', 'Python'],
+      domain: 'Data Science',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T09:15:00Z',
     },
     {
       id: 'opp-fe-aurora',
@@ -208,11 +236,15 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
         'Fix responsive CSS issues across mobile breakpoints.',
       ],
       requiredSkills: ['HTML & CSS', 'ARIA', 'Vitest', 'TypeScript'],
+      domain: 'Developer Tools & SaaS',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T08:45:00Z',
     },
     {
       id: 'opp-fs-launchpad',
       trackId: 'fullstack-ai',
-      title: 'Junior Applied AI Developer',
+      title: 'Junior Applied AI/ML Developer',
       companyName: 'Launchpad Tools',
       location: 'Bengaluru, India',
       workMode: 'On-site',
@@ -226,13 +258,17 @@ export const SAMPLE_OPPORTUNITIES_PAYLOAD: OpportunityFeedPayload = {
       applicationUrl: 'https://example.com/jobs/launchpad-applied-ai',
       readinessFit: 73,
       summary:
-        'Develop reliable frontend workspaces and FastAPI microservices powering developer productivity assistants.',
+        'Develop reliable frontend workspaces and FastAPI microservices powering AI/ML developer productivity assistants.',
       responsibilities: [
         'Build React UI components with strict TypeScript contracts.',
         'Maintain FastAPI endpoints and automated pytest suites.',
         'Monitor API latency and structured error handling.',
       ],
       requiredSkills: ['React', 'TypeScript', 'Python', 'FastAPI'],
+      domain: 'AI/ML',
+      isPaid: true,
+      isSample: true,
+      lastCheckedAt: '2026-12-06T08:15:00Z',
     },
   ],
   pagination: {
