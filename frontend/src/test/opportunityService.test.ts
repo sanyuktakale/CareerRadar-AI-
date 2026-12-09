@@ -350,4 +350,98 @@ describe('opportunityService', () => {
       sortedDesc.opportunities[sortedDesc.opportunities.length - 1].readinessFit,
     );
   });
+
+  it('normalizes and serializes all 16 documented parameters individually, combined, and strips trailing commas at 120-char skill boundary', () => {
+    expect(buildOpportunityQueryString({ q: '  react  ' })).toBe('?q=react');
+    expect(buildOpportunityQueryString({ trackId: 'frontend-eng' })).toBe('?trackId=frontend-eng');
+    expect(buildOpportunityQueryString({ domain: 'GenAI' })).toBe('?domain=GenAI');
+    expect(buildOpportunityQueryString({ role: 'Engineer' })).toBe('?role=Engineer');
+    expect(buildOpportunityQueryString({ skill: 'React,TypeScript' })).toBe('?skill=React%2CTypeScript');
+    expect(buildOpportunityQueryString({ location: 'Boston' })).toBe('?location=Boston');
+    expect(buildOpportunityQueryString({ workMode: 'Hybrid' })).toBe('?workMode=Hybrid');
+    expect(buildOpportunityQueryString({ opportunityType: 'Co-op' })).toBe('?opportunityType=Co-op');
+    expect(buildOpportunityQueryString({ compensationType: 'unpaid' })).toBe('?compensationType=unpaid');
+    expect(buildOpportunityQueryString({ duration: '6 months' })).toBe('?duration=6+months');
+    expect(buildOpportunityQueryString({ company: 'OrbitEd' })).toBe('?company=OrbitEd');
+    expect(buildOpportunityQueryString({ verificationStatus: 'Official Source' })).toBe('?verificationStatus=Official+Source');
+    expect(buildOpportunityQueryString({ page: 3 })).toBe('?page=3');
+    expect(buildOpportunityQueryString({ pageSize: 12 })).toBe('?pageSize=12');
+    expect(buildOpportunityQueryString({ sortBy: 'recent' })).toBe('?sortBy=recent');
+    expect(buildOpportunityQueryString({ sortOrder: 'asc' })).toBe('?sortOrder=asc');
+
+    const allSixteen = buildOpportunityQueryString({
+      q: 'python',
+      trackId: 'fullstack-ai',
+      domain: 'AI/ML',
+      role: 'Developer',
+      skill: 'Python,FastAPI',
+      location: 'Bengaluru',
+      workMode: 'On-site',
+      opportunityType: 'Full-Time',
+      compensationType: 'paid',
+      duration: 'Full-Time',
+      company: 'Launchpad',
+      verificationStatus: 'Official Source',
+      page: 2,
+      pageSize: 12,
+      sortBy: 'deadline',
+      sortOrder: 'asc',
+    });
+
+    expect(allSixteen).toBe(
+      '?q=python&trackId=fullstack-ai&domain=AI%2FML&role=Developer&skill=Python%2CFastAPI&location=Bengaluru&workMode=On-site&opportunityType=Full-Time&compensationType=paid&duration=Full-Time&company=Launchpad&verificationStatus=Official+Source&page=2&pageSize=12&sortBy=deadline&sortOrder=asc',
+    );
+
+    // 119-char token followed by comma and another token: truncation at 120 must not leave trailing comma
+    const token119 = 'a'.repeat(119);
+    const normalizedBoundary = normalizeOpportunityQueryParams({
+      skill: `${token119},React`,
+    });
+    expect(normalizedBoundary.skill).toBe(token119);
+    expect(normalizedBoundary.skill?.endsWith(',')).toBe(false);
+  });
+
+  it('drops invalid enum values and invalid trackId slugs safely without throwing', () => {
+    const normalized = normalizeOpportunityQueryParams({
+      trackId: 'Invalid Track Slug!',
+      workMode: 'Teleport' as never,
+      opportunityType: 'Contract' as never,
+      compensationType: 'crypto' as never,
+      verificationStatus: 'Rumored' as never,
+      sortBy: 'salary' as never,
+      sortOrder: 'sideways' as never,
+    });
+
+    expect(normalized).toEqual({});
+    expect(
+      buildOpportunityQueryString({
+        trackId: 'Bad Slug',
+        workMode: 'Teleport' as never,
+        sortBy: 'unknown' as never,
+      }),
+    ).toBe('');
+  });
+
+  it('handles null deadlines and missing optional fields safely during sample filtering and sorting', async () => {
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: '',
+      useSampleData: true,
+    });
+
+    const deadlineSorted = await fetchOpportunitiesFeed({
+      params: { sortBy: 'deadline', sortOrder: 'asc', page: 1, pageSize: 12 },
+    });
+    const lastItem = deadlineSorted.opportunities[deadlineSorted.opportunities.length - 1];
+    expect(lastItem.applicationDeadline).toBeUndefined();
+
+    const recentSorted = await fetchOpportunitiesFeed({
+      params: { sortBy: 'recent', sortOrder: 'asc', page: 1, pageSize: 12 },
+    });
+    expect(recentSorted.opportunities.length).toBeGreaterThan(0);
+
+    const relevanceSorted = await fetchOpportunitiesFeed({
+      params: { q: 'React', sortBy: 'relevance', sortOrder: 'desc', page: 1, pageSize: 12 },
+    });
+    expect(relevanceSorted.opportunities.length).toBeGreaterThan(0);
+  });
 });

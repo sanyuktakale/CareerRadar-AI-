@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpportunitiesPage } from '../pages/OpportunitiesPage';
 import * as apiClientModule from '../services/apiClient';
@@ -938,5 +938,452 @@ describe('OpportunitiesPage', () => {
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
+  });
+
+  it('dispatches live GET /api/v1/opportunities when totalItems=5 and pageSize=12 even if meta.source is sample, handles sorting-only, empty, loading, error+Retry, and duplicate prevention', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(configModule, 'getRuntimeConfig').mockReturnValue({
+      apiBaseUrl: 'http://127.0.0.1:8000',
+      useSampleData: false,
+    });
+
+    const fiveItems = Array.from({ length: 5 }, (_, idx) => ({
+      ...MOCK_FEED.opportunities[idx % MOCK_FEED.opportunities.length],
+      id: `opp-five-${idx + 1}`,
+      title: `Live Opportunity ${idx + 1}`,
+      domain: 'Software Development',
+    }));
+
+    // Deliberately return meta.source === 'sample' with totalItems = 5 and pageSize = 12
+    const initialFivePayload: OpportunityFeedPayload = {
+      meta: {
+        source: 'sample',
+        label: 'Sample Opportunity Catalog',
+        note: '5 seeded DB items returned for pageSize 12.',
+        lastUpdated: '2026-12-09T12:00:00Z',
+      },
+      opportunities: fiveItems,
+      pagination: { page: 1, pageSize: 12, totalItems: 5, totalPages: 1 },
+    };
+
+    const sortedPayload: OpportunityFeedPayload = {
+      ...initialFivePayload,
+      opportunities: [...fiveItems].reverse(),
+    };
+
+    const emptyPayload: OpportunityFeedPayload = {
+      ...initialFivePayload,
+      opportunities: [],
+      pagination: { page: 1, pageSize: 12, totalItems: 0, totalPages: 1 },
+    };
+
+    let resolveSortRequest!: (value: OpportunityFeedPayload) => void;
+    let opportunityCallCount = 0;
+
+    const apiRequestSpy = vi
+      .spyOn(apiClientModule, 'apiRequest')
+      .mockImplementation((path: string) => {
+        if (path === '/api/v1/tracks') {
+          return Promise.resolve([
+            { id: 'frontend-eng', label: 'Frontend Engineering' },
+            { id: 'fullstack-ai', label: 'Full-Stack AI Apps' },
+          ]);
+        }
+
+        opportunityCallCount += 1;
+        if (opportunityCallCount === 1) {
+          return Promise.resolve(initialFivePayload);
+        }
+        if (opportunityCallCount === 2) {
+          return new Promise<OpportunityFeedPayload>((resolve) => {
+            resolveSortRequest = resolve;
+          });
+        }
+        if (opportunityCallCount === 3) {
+          return Promise.resolve(emptyPayload);
+        }
+        if (opportunityCallCount === 4) {
+          return Promise.reject(new Error('Search service timed out'));
+        }
+        return Promise.resolve(initialFivePayload);
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/opportunities']}>
+        <OpportunitiesPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Live Opportunity 1' }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText((_, node) => node?.textContent === 'Showing 1–5 of 5 opportunities'),
+    ).toBeInTheDocument();
+
+    // Sorting-only change dispatches GET /api/v1/opportunities even when meta.source='sample', totalItems=5, pageSize=12
+    await user.selectOptions(screen.getByLabelText(/^sort by$/i), 'recent');
+    await user.selectOptions(screen.getByLabelText(/^sort order$/i), 'asc');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(apiRequestSpy).toHaveBeenCalledWith(
+        '/api/v1/opportunities?page=1&pageSize=12&sortBy=recent&sortOrder=asc',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    // In-flight loading state is surfaced while live query is pending
+    expect(screen.getByText(/updating opportunity results/i)).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSortRequest(sortedPayload);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/updating opportunity results/i)).not.toBeInTheDocument();
+    });
+
+    // Clicking Apply Filters again without changing anything does NOT trigger a duplicate API request
+    const callsBeforeRepeat = opportunityCallCount;
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+    expect(opportunityCallCount).toBe(callsBeforeRepeat);
+
+    // Filter change resulting in empty results in live API mode
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'GenAI');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /no matching opportunities found/i }),
+      ).toBeInTheDocument();
+    });
+    expect(apiRequestSpy).toHaveBeenCalledWith(
+      '/api/v1/opportunities?domain=GenAI&page=1&pageSize=12&sortBy=recent&sortOrder=asc',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    // Clear All triggers request that errors -> error alert rendered, Retry recovers cleanly
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /opportunity dashboard unavailable/i }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/search service timed out/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Live Opportunity 1' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('preserves unrelated URL params, strips stale/empty URL params, supports instant top-bar filters, reload restoration, and Back/Forward navigation', async () => {
+    const user = userEvent.setup();
+
+    const apiResponse: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunity Search',
+        note: 'Live API results.',
+        lastUpdated: '2026-12-09T12:00:00Z',
+      },
+      opportunities: [
+        {
+          ...MOCK_FEED.opportunities[0],
+          domain: 'Software Development',
+        },
+      ],
+      pagination: { page: 1, pageSize: 12, totalItems: 1, totalPages: 1 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn<
+        (
+          signal?: AbortSignal,
+          params?: OpportunityQueryParams,
+        ) => Promise<OpportunityFeedPayload>
+      >()
+      .mockResolvedValue(apiResponse);
+
+    let capturedSearch = '';
+    function UrlObserverHarness() {
+      const navigate = useNavigate();
+      const location = useLocation();
+      capturedSearch = location.search;
+      return (
+        <>
+          <div data-testid="observed-search">{location.search}</div>
+          <button type="button" onClick={() => navigate(-1)}>
+            History Back
+          </button>
+          <button type="button" onClick={() => navigate(1)}>
+            History Forward
+          </button>
+          <OpportunitiesPage
+            adapter={{ loadLiveOpportunities }}
+            tracksAdapter={{
+              loadLiveTracks: async () => [
+                { id: 'frontend-eng', label: 'Frontend Engineering' },
+              ],
+            }}
+            pageSize={12}
+          />
+        </>
+      );
+    }
+
+    const { unmount } = render(
+      <MemoryRouter
+        initialEntries={[
+          '/opportunities?utm_source=email&tab=saved&domain=Software%20Development&company=&compensationType=paid&sortBy=deadline&sortOrder=asc',
+        ]}
+      >
+        <UrlObserverHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /frontend engineer intern/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Empty managed param (company=) and stale compensationType are cleaned up while utm_source & tab stay intact
+    await waitFor(() => {
+      expect(screen.getByTestId('observed-search')).toHaveTextContent(
+        '?utm_source=email&tab=saved&domain=Software+Development&compensation=paid&sortBy=deadline&sortOrder=asc',
+      );
+    });
+    expect(screen.getByTestId('observed-search').textContent).not.toContain('compensationType=');
+    expect(screen.getByTestId('observed-search').textContent).not.toContain('company=');
+
+    // Instant top-bar filter (Career Track) applies immediately and updates URL + API
+    await user.selectOptions(screen.getByLabelText(/career track/i), 'frontend-eng');
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByTestId('observed-search').textContent).toContain('trackId=frontend-eng');
+
+    // Draft filter + Apply Filters pushes history and updates URL
+    await user.type(screen.getByLabelText(/^location$/i), 'San Francisco');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(3);
+    });
+    expect(screen.getByTestId('observed-search').textContent).toContain('utm_source=email');
+    expect(screen.getByTestId('observed-search').textContent).toContain('tab=saved');
+    expect(screen.getByTestId('observed-search').textContent).toContain('location=San+Francisco');
+
+    // Remove one chip -> preserves remaining filters and unrelated params
+    await user.click(screen.getByRole('button', { name: /remove domain: software development/i }));
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(4);
+    });
+    expect(screen.getByTestId('observed-search').textContent).toContain('location=San+Francisco');
+    expect(screen.getByTestId('observed-search').textContent).not.toContain('domain=');
+
+    // Browser Back restores domain filter and dispatches API query
+    await user.click(screen.getByRole('button', { name: /history back/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^domain$/i)).toHaveValue('Software Development');
+    });
+    expect(loadLiveOpportunities).toHaveBeenCalledTimes(5);
+
+    // Browser Forward removes domain filter again and dispatches API query
+    await user.click(screen.getByRole('button', { name: /history forward/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^domain$/i)).toHaveValue('all');
+    });
+    expect(screen.getByLabelText(/^location$/i)).toHaveValue('San Francisco');
+
+    // Simulate page reload by unmounting and remounting at the persisted URL
+    const persistedPath = `/opportunities${capturedSearch}`;
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={[persistedPath]}>
+        <UrlObserverHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^location$/i)).toHaveValue('San Francisco');
+    });
+    expect(screen.getByLabelText(/career track/i)).toHaveValue('frontend-eng');
+    expect(screen.getByLabelText(/^sort by$/i)).toHaveValue('deadline');
+    expect(screen.getByLabelText(/^sort order$/i)).toHaveValue('asc');
+    expect(
+      screen.getByRole('button', { name: /remove location: san francisco/i }),
+    ).toBeInTheDocument();
+
+    // Clear All removes managed filter params while preserving utm_source and tab
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('observed-search')).toHaveTextContent(
+        '?utm_source=email&tab=saved',
+      );
+    });
+  });
+
+  it('synchronizes pageSize from URL, strips invalid pageSize, and removes multiple chips cleanly', async () => {
+    const user = userEvent.setup();
+
+    const apiResponse: OpportunityFeedPayload = {
+      meta: {
+        source: 'api',
+        label: 'FastAPI Opportunity Search',
+        note: 'Live API results.',
+        lastUpdated: '2026-12-09T12:00:00Z',
+      },
+      opportunities: [
+        {
+          ...MOCK_FEED.opportunities[0],
+          domain: 'Software Development',
+        },
+      ],
+      pagination: { page: 1, pageSize: 8, totalItems: 1, totalPages: 1 },
+    };
+
+    const loadLiveOpportunities = vi
+      .fn<
+        (
+          signal?: AbortSignal,
+          params?: OpportunityQueryParams,
+        ) => Promise<OpportunityFeedPayload>
+      >()
+      .mockResolvedValue(apiResponse);
+
+    function PageSizeHarness() {
+      const location = useLocation();
+      return (
+        <>
+          <div data-testid="pagesize-search">{location.search}</div>
+          <OpportunitiesPage adapter={{ loadLiveOpportunities }} />
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/opportunities?utm_source=nav&domain=Software%20Development&company=Northstar&pageSize=8',
+        ]}
+      >
+        <PageSizeHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(1);
+    });
+    expect(loadLiveOpportunities.mock.calls[0][1]).toEqual({
+      domain: 'Software Development',
+      company: 'Northstar',
+      page: 1,
+      pageSize: 8,
+    });
+
+    // Remove multiple chips sequentially -> preserves pageSize=8 and utm_source=nav
+    await user.click(
+      screen.getByRole('button', { name: /remove domain: software development/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /remove company: northstar/i }));
+
+    await waitFor(() => {
+      expect(loadLiveOpportunities).toHaveBeenCalledTimes(3);
+    });
+    expect(screen.getByTestId('pagesize-search')).toHaveTextContent(
+      '?utm_source=nav&pageSize=8',
+    );
+    expect(loadLiveOpportunities.mock.calls[2][1]).toEqual({
+      page: 1,
+      pageSize: 8,
+    });
+  });
+
+  it('supports instant top-bar filters and responsive mobile filter panel open/close, Escape focus return, Apply Filters, Clear All, and visible chips', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <OpportunitiesPage pageSize={12} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /opportunity dashboard/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Verify all 5 top-bar controls work immediately
+    await user.selectOptions(screen.getByLabelText(/opportunity type/i), 'Co-op');
+    expect(
+      screen.getByRole('heading', { name: /associate product software co-op/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    await user.selectOptions(
+      screen.getByLabelText(/verification status/i),
+      'Pending Verification',
+    );
+    expect(
+      screen.getByRole('heading', { name: /associate product software co-op/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+
+    // Mobile filter panel toggle controls
+    const toggleBtn = screen.getByRole('button', { name: /open filters/i });
+    const panelId = toggleBtn.getAttribute('aria-controls');
+    expect(panelId).toBeTruthy();
+    const panelEl = document.getElementById(panelId as string);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(panelEl).toHaveClass('cr-opp-filters-panel--collapsed');
+
+    // Open mobile filter panel
+    await user.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleBtn).toHaveAccessibleName(/close filters/i);
+    expect(panelEl).toHaveClass('cr-opp-filters-panel--open');
+
+    // Apply Filters inside mobile panel
+    await user.selectOptions(screen.getByLabelText(/^domain$/i), 'AI/ML');
+    await user.type(screen.getByLabelText(/^skills$/i), 'Python');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    // Selected filter chips remain outside the collapsible panel
+    const domainChip = screen.getByRole('button', { name: /remove domain: ai\/ml/i });
+    const skillChip = screen.getByRole('button', { name: /remove skill: python/i });
+    expect(panelEl?.contains(domainChip)).toBe(false);
+    expect(panelEl?.contains(skillChip)).toBe(false);
+
+    // Close mobile filter panel -> selected chips remain visible
+    await user.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(panelEl).toHaveClass('cr-opp-filters-panel--collapsed');
+    expect(
+      screen.getByRole('button', { name: /remove domain: ai\/ml/i }),
+    ).toBeInTheDocument();
+
+    // Re-open, type unsubmitted skillInput text, and click Clear All -> clears filters and skillInput
+    await user.click(toggleBtn);
+    await user.type(screen.getByLabelText(/^skills$/i), 'SQL');
+    await user.click(screen.getByRole('button', { name: /^clear all$/i }));
+    expect(screen.getByLabelText(/^skills$/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^domain$/i)).toHaveValue('all');
+
+    // Escape closes mobile panel and returns focus to toggle button
+    screen.getByLabelText(/^domain$/i).focus();
+    await user.keyboard('{Escape}');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveFocus();
   });
 });

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_OPPORTUNITIES_PAYLOAD } from '../data/sampleOpportunities';
 import {
+  areOpportunityFiltersEqual,
   cloneInitialFilters,
   createInitialFilters,
   filtersToApiQueryParams,
   getActiveFilterChips,
+  hasEmptyOrStaleManagedUrlParams,
   matchesOpportunityFilters,
   parseInitialPageFromUrl,
+  parseInitialPageSizeFromUrl,
   removeFilterChip,
   serializeFiltersToUrlSearchParams,
   sortOpportunitiesList,
@@ -140,5 +143,77 @@ describe('opportunityFilters utilities', () => {
       'desc',
     );
     expect(sorted[0].readinessFit).toBeGreaterThanOrEqual(sorted[1].readinessFit);
+  });
+
+  it('sorts across relevance, readinessFit, deadline, and recent in both asc and desc directions', () => {
+    const items = SAMPLE_OPPORTUNITIES_PAYLOAD.opportunities;
+
+    const deadlineAsc = sortOpportunitiesList(items, 'deadline', 'asc');
+    expect(deadlineAsc[0].applicationDeadline).toBe('2027-01-31');
+    expect(deadlineAsc[deadlineAsc.length - 1].applicationDeadline).toBeUndefined();
+
+    const deadlineDesc = sortOpportunitiesList(items, 'deadline', 'desc');
+    expect(deadlineDesc[0].applicationDeadline).toBe('2027-03-10');
+    expect(deadlineDesc[deadlineDesc.length - 1].applicationDeadline).toBeUndefined();
+
+    const recentDesc = sortOpportunitiesList(items, 'recent', 'desc');
+    expect(recentDesc[0].lastCheckedAt).toBe('2026-12-06T12:00:00Z');
+    const recentAsc = sortOpportunitiesList(items, 'recent', 'asc');
+    expect(recentAsc[0].lastCheckedAt).toBe('2026-12-06T08:15:00Z');
+
+    const relevanceDesc = sortOpportunitiesList(items, 'relevance', 'desc', 'FastAPI');
+    expect(relevanceDesc[0].requiredSkills.join(' ')).toMatch(/FastAPI/i);
+    const relevanceAsc = sortOpportunitiesList(items, 'relevance', 'asc', 'FastAPI');
+    expect(relevanceAsc[relevanceAsc.length - 1].requiredSkills.join(' ')).toMatch(/FastAPI/i);
+  });
+
+  it('preserves unrelated URL params, strips stale/empty managed params, and compares filter equality cleanly', () => {
+    const dirtyParams = new URLSearchParams(
+      'utm_source=dashboard&domain=&compensationType=paid&tab=saved&page=1',
+    );
+    expect(hasEmptyOrStaleManagedUrlParams(dirtyParams)).toBe(true);
+
+    const filters = {
+      ...cloneInitialFilters(),
+      domain: 'GenAI',
+      sortBy: 'deadline' as const,
+      sortOrder: 'asc' as const,
+    };
+
+    const updated = serializeFiltersToUrlSearchParams(filters, 2, dirtyParams);
+    expect(updated.get('utm_source')).toBe('dashboard');
+    expect(updated.get('tab')).toBe('saved');
+    expect(updated.get('domain')).toBe('GenAI');
+    expect(updated.get('sortBy')).toBe('deadline');
+    expect(updated.get('sortOrder')).toBe('asc');
+    expect(updated.get('page')).toBe('2');
+    expect(updated.has('compensationType')).toBe(false);
+    expect(hasEmptyOrStaleManagedUrlParams(updated)).toBe(false);
+
+    const cleared = serializeFiltersToUrlSearchParams(cloneInitialFilters(), 1, updated);
+    expect(cleared.toString()).toBe('utm_source=dashboard&tab=saved');
+
+    expect(
+      areOpportunityFiltersEqual(
+        { ...cloneInitialFilters(), company: ' Northstar ', skills: ['React', 'SQL'] },
+        { ...cloneInitialFilters(), company: 'Northstar', skills: ['react', 'sql'] },
+      ),
+    ).toBe(true);
+    expect(
+      areOpportunityFiltersEqual(
+        { ...cloneInitialFilters(), sortBy: 'deadline' },
+        { ...cloneInitialFilters(), sortBy: 'recent' },
+      ),
+    ).toBe(false);
+
+    const withPageSize = new URLSearchParams('domain=AI%2FML&pageSize=8');
+    expect(parseInitialPageSizeFromUrl(withPageSize)).toBe(8);
+    expect(
+      serializeFiltersToUrlSearchParams(cloneInitialFilters(), 1, withPageSize).toString(),
+    ).toBe('pageSize=8');
+
+    const invalidPageSize = new URLSearchParams('pageSize=abc');
+    expect(hasEmptyOrStaleManagedUrlParams(invalidPageSize)).toBe(true);
+    expect(parseInitialPageSizeFromUrl(invalidPageSize)).toBeUndefined();
   });
 });

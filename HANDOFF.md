@@ -1,15 +1,25 @@
 # HANDOFF.md — CareerRadar AI Cross-Team Handoff Log
 
-## Latest State (`feature/sanyukta-search-filters` → Rajvardhan)
+## Latest State (`feature/sanyukta-complete-opportunity-filters` → Rajvardhan)
 
-- **Branch**: `feature/sanyukta-search-filters` (branched from `main` at `9e23cb7`, post-PR #8)
-- **What is Implemented on Frontend**:
-  - **Advanced Search Filters Panel** (`SearchFiltersPanel.tsx`) & URL-synchronized filter workbench on `/opportunities`:
-    - Supports Opportunity Type (`Internship`, `Full-Time`, `Co-op`, `Apprenticeship`), Domain (`AI/ML`, `GenAI`, `Data Science`, `Software Development`, etc.), Job Role, Location, Work Mode (`Remote`, `Hybrid`, `On-site`), Compensation (`Paid`, `Unpaid`, `Not disclosed`), Internship Duration, Company, Skills (comma-separated API `skill` multi-token tags + quick suggestions), Verification Status (`Verified`, `Official Source`, `Pending Verification`), Career Track, Keyword Search (`q`), and Sorting (`relevance`, `readinessFit`, `deadline`, `recent`).
-    - Supports `Apply Filters`, `Clear All`, removable individual selected-filter chips, mobile drawer toggle + responsive layout, result count display, empty/loading states, and `URLSearchParams` synchronization.
-  - **Live API Adapter Ready**: `opportunityService.ts` now queries `GET /api/v1/opportunities${buildOpportunityQueryString(params)}` when `VITE_USE_SAMPLE_DATA=false` and `VITE_API_BASE_URL` is configured, while preserving backend `meta.source` (`"sample"` vs. `"api"`) faithfully.
+- **Branch**: `feature/sanyukta-complete-opportunity-filters` (branched from `main` at `6c536cc`, post-PR #9)
+- **What is Implemented & Fixed on Frontend**:
+  - **All 16 Backend Query Parameters Aligned** (`opportunity.ts`, `opportunityService.ts`, `SearchFiltersPanel.tsx`):
+    - Existing 7 (`q`, `trackId`, `workMode`, `opportunityType`, `verificationStatus`, `page`, `pageSize`) + 9 advanced filter/sort params (`domain`, `role`, `skill`, `location`, `compensationType`, `duration`, `company`, `sortBy`, `sortOrder`).
+    - Top-bar controls (`q`, `trackId`, `workMode`, `opportunityType`, `verificationStatus`) apply instantly; advanced controls (`domain`, `role`, `skill`, `location`, `compensationType`, `duration`, `company`, `sortBy`, `sortOrder`) remain draft + **Apply Filters**.
+    - Fixed 120-character `skill` parameter truncation in `opportunityService.ts` so trailing commas are never emitted.
+  - **URL Synchronization & History Restoration (`OpportunitiesPage.tsx`, `opportunityFilters.ts`)**:
+    - Preserves unrelated query parameters (`utm_source`, `tab`, etc.), cleans empty/stale managed params (including stale `compensationType` and `page<=1`) via `replace` on initial cleanup, pushes history entries on user filter/pagination changes, and restores `appliedFilters`, `draftFilters`, and `currentPage` on browser Back/Forward navigation and page reload without loops or duplicate requests.
+  - **Live API Server-Query Fix (`OpportunitiesPage.tsx`)**:
+    - Live mode detection now uses runtime transport/config mode (`VITE_USE_SAMPLE_DATA=false` + `VITE_API_BASE_URL`) in addition to `meta.source === 'api'` or server pagination slices, ensuring live `GET /api/v1/opportunities?...` queries dispatch on filter and sorting-only changes even when `meta.source === 'sample'`, `totalItems = 5`, and `pageSize = 12`.
+    - Moved `serverPageSize` updates out of render into `useEffect`, fixed `summaryStats` dependencies, and prevented duplicate requests when **Apply Filters** or **Clear All** is triggered with unchanged normalized filters on Page 1.
+  - **Responsive Mobile Filter Panel (`SearchFiltersPanel.tsx`, `global.css`)**:
+    - Added mobile-only `Open Filters` / `Close Filters` toggle (`<= 768px`) with `aria-expanded`, `aria-controls`, `Escape` dismissal + focus return, **Apply Filters** / **Clear All** (clearing unsubmitted `skillInput`), visible active chips outside the collapsible panel, and `min-width: 0` / `max-width: 100%` horizontal-overflow guards while preserving desktop layout.
+  - **Automated Verification (`feature/sanyukta-complete-opportunity-filters`)**:
+    - Expanded `opportunityService.test.ts`, `opportunityFilters.test.ts`, and `OpportunitiesPage.test.tsx` to cover all 16 parameters, 120-char skill boundary, sorting across all 4 fields (`asc`/`desc`), unrelated URL param preservation, stale/empty param cleanup, Back/Forward + reload restoration, mobile panel + `Escape` focus return, `totalItems = 5` & `pageSize = 12` live API dispatch (with `meta.source = 'sample'`), sorting-only queries, empty/loading/error+Retry states, duplicate prevention, and stale-response protection.
+    - Executed results: `15/15` frontend test files (`67/67` tests) passed, `tsc --noEmit` passed, `vite build` passed.
 - **API Alignment Notes**:
-  - **`compensation: "not-disclosed"`**: `GET /api/v1/opportunities` currently accepts `compensationType=paid|unpaid` only (`422` otherwise). When `Not disclosed` is selected, the frontend intentionally avoids sending an unsupported query param and refines results client-side (`isPaid == null && !compensation`).
+  - **`compensation: "not-disclosed"`**: `GET /api/v1/opportunities` currently accepts `compensationType=paid|unpaid` only (`422` otherwise). When `Not disclosed` is selected, the frontend omits `compensationType` and refines loaded results client-side (`isPaid == null && !compensation`).
   - **Application Status vs. Verification Status**: Per-student application status tracking (`Applied` / `Saved`) is not yet part of `GET /api/v1/opportunities` (deferred to Phase 2 `T8`), so listing `verificationStatus` (`Verified`, `Official Source`, `Pending Verification`) is used cleanly without inventing unsupported fields.
 
 ---
